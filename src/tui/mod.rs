@@ -1,4 +1,4 @@
-use crate::config::AppConfig;
+use crate::config::{AppConfig, AutostartMode, DisplayMode, TempSource};
 use crate::i18n::I18n;
 use crate::service::MonitorService;
 use crossterm::{
@@ -16,7 +16,9 @@ use ratatui::{
     },
     Frame, Terminal,
 };
+use std::collections::VecDeque;
 use std::io::stdout;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -34,13 +36,13 @@ pub struct TuiApp {
     monitor: Arc<MonitorService>,
     selected_tab: usize,
     selected_setting: usize,
-    temp_history: Vec<u64>,
-    load_history: Vec<u64>,
+    temp_history: VecDeque<u64>,
+    load_history: VecDeque<u64>,
     status_message: Option<(String, Instant)>,
 
-    display_mode: String,
+    display_mode: DisplayMode,
     update_interval_ms: u64,
-    temp_source: String,
+    temp_source: TempSource,
     temp_smoothing: u32,
     language: String,
     custom_vid: u16,
@@ -50,9 +52,9 @@ pub struct TuiApp {
 
 impl TuiApp {
     pub fn new(config_ref: Arc<Mutex<AppConfig>>, monitor: Arc<MonitorService>) -> Self {
-        let cfg = config_ref.lock().unwrap().clone();
-        let mut temp_history = Vec::with_capacity(500);
-        let mut load_history = Vec::with_capacity(500);
+        let cfg = config_ref.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let mut temp_history = VecDeque::with_capacity(500);
+        let mut load_history = VecDeque::with_capacity(500);
         let state = monitor.get_state();
         if let Ok(m) = state.metrics.lock() {
             if let Some(t) = m.temperature {
@@ -87,7 +89,7 @@ impl TuiApp {
 
     /// Runs TUI loop. Returns `Ok(true)` if background daemon should be kept running,
     /// or `Ok(false)` if user explicitly requested full shutdown (power off screen).
-    pub fn run(&mut self) -> Result<bool, Box<dyn std::error::Error>> {
+    pub fn run(&mut self, external_daemon_handoff: Option<&AtomicBool>) -> Result<bool, Box<dyn std::error::Error>> {
         enable_raw_mode()?;
         let mut stdout = stdout();
         execute!(stdout, EnterAlternateScreen, EnableMouseCapture)?;
@@ -101,19 +103,26 @@ impl TuiApp {
         let keep_daemon_running;
 
         loop {
+            if let Some(flag) = external_daemon_handoff {
+                if flag.load(Ordering::Relaxed) {
+                    keep_daemon_running = true;
+                    break;
+                }
+            }
+
             let state = self.monitor.get_state();
             if let Ok(m) = state.metrics.lock() {
                 if let Some(t) = m.temperature {
                     if self.temp_history.len() >= 500 {
-                        self.temp_history.remove(0);
+                        self.temp_history.pop_front();
                     }
-                    self.temp_history.push(t.round().clamp(0.0, 120.0) as u64);
+                    self.temp_history.push_back(t.round().clamp(0.0, 120.0) as u64);
                 }
                 if let Some(l) = m.load_percent {
                     if self.load_history.len() >= 500 {
-                        self.load_history.remove(0);
+                        self.load_history.pop_front();
                     }
-                    self.load_history.push(l.round().clamp(0.0, 100.0) as u64);
+                    self.load_history.push_back(l.round().clamp(0.0, 100.0) as u64);
                 }
             }
 
@@ -202,20 +211,28 @@ impl TuiApp {
         I18n::set_language(&self.language);
         let t = I18n::get();
         let save_res = {
-            let mut cfg = self.config_ref.lock().unwrap();
-            cfg.display_mode = self.display_mode.clone();
+            let mut cfg = self.config_ref.lock().unwrap_or_else(|e| e.into_inner());
+            cfg.display_mode = self.display_mode;
             cfg.update_interval_ms = self.update_interval_ms;
-            cfg.temp_source = self.temp_source.clone();
+            cfg.temp_source = self.temp_source;
             cfg.temp_smoothing = self.temp_smoothing;
             cfg.language = self.language.clone();
             cfg.custom_vid = self.custom_vid;
             cfg.custom_pid = self.custom_pid;
             cfg.auto_start = self.auto_start;
-            cfg.autostart_mode = if self.auto_start { "daemon".to_string() } else { "none".to_string() };
+            cfg.autostart_mode = if self.auto_start {
+                AutostartMode::Daemon
+            } else {
+                AutostartMode::None
+            };
             cfg.save()
         };
 
-        crate::set_autostart_mode(if self.auto_start { "daemon" } else { "none" });
+        crate::service::autostart::set_autostart_mode(if self.auto_start {
+            AutostartMode::Daemon
+        } else {
+            AutostartMode::None
+        });
 
         if let Err(e) = save_res {
             self.set_status(&format!("Error saving config: {}", e));
@@ -227,16 +244,16 @@ impl TuiApp {
 
     fn reset_defaults(&mut self) {
         let def = AppConfig::default();
-        self.display_mode = def.display_mode.clone();
+        self.display_mode = def.display_mode;
         self.update_interval_ms = def.update_interval_ms;
-        self.temp_source = def.temp_source.clone();
+        self.temp_source = def.temp_source;
         self.temp_smoothing = def.temp_smoothing;
         self.language = def.language.clone();
         self.custom_vid = def.custom_vid;
         self.custom_pid = def.custom_pid;
         self.auto_start = def.auto_start;
         I18n::set_language(&self.language);
-        crate::set_autostart_mode("none");
+        crate::service::autostart::set_autostart_mode(AutostartMode::None);
         if let Ok(mut cfg) = self.config_ref.lock() {
             *cfg = def.clone();
             let _ = cfg.save();
@@ -248,10 +265,9 @@ impl TuiApp {
     fn adjust_setting(&mut self, forward: bool) {
         match self.selected_setting {
             0 => {
-                self.display_mode = if self.display_mode == "temp" {
-                    "load".to_string()
-                } else {
-                    "temp".to_string()
+                self.display_mode = match self.display_mode {
+                    DisplayMode::Temp => DisplayMode::Load,
+                    DisplayMode::Load => DisplayMode::Temp,
                 };
             }
             1 => {
@@ -262,14 +278,19 @@ impl TuiApp {
                 }
             }
             2 => {
-                let sources = ["package", "core0", "avg", "max"];
-                let pos = sources.iter().position(|&s| s == self.temp_source).unwrap_or(0);
+                const SOURCES: [TempSource; 4] = [
+                    TempSource::Package,
+                    TempSource::Core0,
+                    TempSource::Avg,
+                    TempSource::Max,
+                ];
+                let pos = SOURCES.iter().position(|&s| s == self.temp_source).unwrap_or(0);
                 let new_pos = if forward {
-                    (pos + 1) % sources.len()
+                    (pos + 1) % SOURCES.len()
                 } else {
-                    (pos + sources.len() - 1) % sources.len()
+                    (pos + SOURCES.len() - 1) % SOURCES.len()
                 };
-                self.temp_source = sources[new_pos].to_string();
+                self.temp_source = SOURCES[new_pos];
             }
             3 => {
                 if forward {
@@ -445,16 +466,20 @@ impl TuiApp {
 
         let chart_width = spark_chunks[0].width.saturating_sub(2).max(1) as usize;
 
-        let make_full_width_slice = |history: &[u64]| -> Vec<u64> {
+        let make_full_width_slice = |history: &VecDeque<u64>| -> Vec<u64> {
             if history.is_empty() {
                 vec![0; chart_width]
             } else if history.len() >= chart_width {
-                history[history.len() - chart_width..].to_vec()
+                history
+                    .iter()
+                    .skip(history.len() - chart_width)
+                    .copied()
+                    .collect()
             } else {
-                let initial = history.first().copied().unwrap_or(0);
+                let initial = history.front().copied().unwrap_or(0);
                 let pad_count = chart_width - history.len();
                 let mut padded = vec![initial; pad_count];
-                padded.extend_from_slice(history);
+                padded.extend(history.iter().copied());
                 padded
             }
         };
@@ -478,12 +503,15 @@ impl TuiApp {
     }
 
     fn render_settings(&self, frame: &mut Frame, area: Rect, t: &crate::i18n::Translation) {
-        let mode_str = if self.display_mode == "temp" { &t.mode_temp } else { &t.mode_load };
-        let src_str = match self.temp_source.as_str() {
-            "core0" => &t.temp_src_core0,
-            "avg" => &t.temp_src_avg,
-            "max" => &t.temp_src_max,
-            _ => &t.temp_src_package,
+        let mode_str = match self.display_mode {
+            DisplayMode::Temp => &t.mode_temp,
+            DisplayMode::Load => &t.mode_load,
+        };
+        let src_str = match self.temp_source {
+            TempSource::Core0 => &t.temp_src_core0,
+            TempSource::Avg => &t.temp_src_avg,
+            TempSource::Max => &t.temp_src_max,
+            TempSource::Package => &t.temp_src_package,
         };
         let smoothing_str = if self.temp_smoothing == 0 {
             t.smoothing_off.clone()

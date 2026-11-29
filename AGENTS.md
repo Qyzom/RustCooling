@@ -1,117 +1,147 @@
-# ID-COOLING LCD Display Protocol & Architecture Memo (RustCooling)
+# RustCooling — Architecture & Agent Guide
 
-Technical architectural memo and guide for developing, maintaining, and extending **RustCooling** — an ultra-lightweight, zero-bloat, cross-platform LCD display controller for **ID-COOLING FX Series** liquid coolers (FX240, FX280, FX360) and compatible WCH-based AIO hardware.
+Technical architectural memo and codebase map for **RustCooling** — an ultra-lightweight, zero-bloat, cross-platform LCD display controller for **ID-COOLING FX Series** liquid coolers (FX240, FX280, FX360) and compatible WCH-based AIO hardware.
 
 ---
 
-## 1. Hardware Identification (USB HID)
+## 1. Repository & Codebase Structure
+
+The crate builds **two binaries** from a shared modular core:
+- `RustCooling` (`src/main.rs`) — full GUI + Tray + TUI + Daemon + CLI binary.
+- `rustcooling-cli` (`src/cli_main.rs`) — headless/terminal-only TUI + Daemon + CLI binary (no Slint, no tray, no GTK).
+
+```text
+RustCooling/
+├── Cargo.toml                  # Package metadata (v1.0.1), dual [[bin]] targets, dependencies
+├── build.rs                    # Compiles ui/app.slint via slint-build + embeds Windows icon/resources
+├── src/
+│   ├── main.rs                 # Thin GUI entry point: CLI parsing, mode dispatch -> app::* / gui::*
+│   ├── cli_main.rs             # Thin CLI/TUI entry point: CLI parsing, mode dispatch -> app::*
+│   ├── app/
+│   │   └── mod.rs              # Shared orchestration: run_stop, run_status, run_daemon, run_tui, signal handlers
+│   ├── config/
+│   │   └── mod.rs              # AppConfig, typed enums (DisplayMode, TempSource, AutostartMode), XDG persistence
+│   ├── protocol/
+│   │   ├── mod.rs
+│   │   └── packet.rs           # 64-byte frame builder, 65-byte HID report (0x00 Report ID), checksum
+│   ├── hid/
+│   │   ├── mod.rs
+│   │   └── device.rs           # DeviceManager (hidapi wrapper, reconnects, CMD_SHOW on Drop)
+│   ├── telemetry/
+│   │   ├── mod.rs              # TelemetryProvider trait, CpuMetrics, shared select_temperature()
+│   │   ├── linux.rs            # LinuxTelemetry: cached /sys/class/hwmon paths + /proc/stat CPU load
+│   │   ├── windows.rs          # WindowsTelemetry: WinRing0 MSR + sysinfo ACPI fallback
+│   │   └── driver.rs           # Windows Ring 0 driver (WinRing0x64.sys) SCM installer & MSR reader
+│   ├── service/
+│   │   ├── mod.rs              # MonitorService worker thread, TempSmoother (EMA + hysteresis), roller animation
+│   │   ├── lifecycle.rs        # Daemon PID file management, stop_daemon(), spawn_daemon()
+│   │   ├── autostart.rs        # Windows Registry (auto_launch) & Linux XDG autostart .desktop generator
+│   │   └── single_instance.rs  # Single-instance lock for GUI
+│   ├── platform/
+│   │   └── mod.rs              # OS utilities: open_path_or_url, is_headless_environment, trim_process_memory, udev setup, Win32 focus
+│   ├── gui/
+│   │   ├── mod.rs              # Slint + winit setup, system tray integration, UI callbacks, 250ms sync timer
+│   │   ├── window.rs           # show_and_focus_window, hide_window_to_tray, center_window_on_screen, sync_ui_from_config
+│   │   └── translations.rs     # apply_translations() binding I18n strings to MainWindow properties
+│   ├── tray/
+│   │   └── mod.rs              # SystemTray (tray-icon + muda), Windows dark menu hook, RGBA/PE icon loading
+│   ├── tui/
+│   │   └── mod.rs              # TuiApp (ratatui + crossterm), VecDeque sparklines, interactive settings
+│   └── i18n/
+│       └── mod.rs              # I18n singleton loading embedded JSON translations (en, ru, zh, de, fr)
+├── ui/
+│   ├── app.slint               # MainWindow shell, title bar, properties, callbacks, view router
+│   ├── components/
+│   │   └── widgets.slint       # Reusable UI primitives: AppButton, SelectPill, SettingHexInput, SettingSlider
+│   └── views/
+│       ├── activation_view.slint # First-run setup wizard (language + WinRing0 UAC / Linux udev)
+│       ├── monitor_view.slint    # Live telemetry dashboard card + connection status
+│       └── settings_view.slint   # Scrollable settings cards (mode, interval, smoothing, source, lang, VID/PID)
+├── i18n/                       # Embedded JSON localization files (en, ru, zh, de, fr)
+├── assets/                     # Fonts (Unbounded, NotoSansSC), icons, WinRing0x64.sys
+├── packaging/                  # .deb, .rpm, Arch/AUR PKGBUILD, Linux .desktop/.service/udev rules
+└── .github/workflows/          # Release CI triggered on `v*` tags (AppImage, .deb, .rpm, .exe)
+```
+
+---
+
+## 2. Hardware Identification & USB HID Protocol
 
 - **Vendor ID (VID):** `0x1A86` (QinHeng Electronics / WCH)
 - **Product ID (PID):** `0xE317`
 - **Device Class:** USB HID (Human Interface Device)
-- **Report Length:** 64 bytes (on Windows, Win32 HID API / `WriteFile` prepends Report ID `0x00` -> 65 bytes total).
-- **I/O Mode:** Synchronous I/O (Non-overlapped).
-
----
-
-## 2. Hardware Protocol Specification
+- **Report Length:** 64 bytes (`hidapi` expects 65 bytes with leading Report ID `0x00`).
+- **I/O Mode:** Synchronous I/O (`DeviceManager` in `src/hid/device.rs`).
 
 ### Display Characteristics
 The ID-COOLING FX pump cap houses a microcontroller driving a **2-digit 7-segment LED display** with a fixed static Celsius (°C) indicator.
-- The hardware controller **only physically renders command `0x01`** (numeric value) on the 7-segment display.
-- Opcodes `0x02` (Frequency) and `0x03` (CPU Load) were legacy vendor placeholders and do not render distinct metrics on the physical panel. RustCooling routes all telemetry modes (temperature, CPU load, and synthetic metrics) through `CMD_TEMPERATURE` (`0x01`).
+- The hardware controller **only physically renders command `0x01`** (`Command::Temperature`).
+- Opcodes `0x02` and `0x03` were legacy vendor placeholders and do not render distinct metrics. All telemetry modes (`DisplayMode::Temp`, `DisplayMode::Load`) route values through `CMD_TEMPERATURE` (`0x01`).
 
 ### Frame Format (64 Bytes)
-
-Each HID output report consists of 64 bytes:
 
 | Byte(s) | Field Name | Value / Description |
 | :--- | :--- | :--- |
 | `0` | Header 1 | `0x55` |
 | `1` | Header 2 | `0xBB` |
-| `2` | Data Length | `0x02` (payload value length in bytes) |
-| `3` | Command (`cmd`) | Command opcode (see table below) |
-| `4` | Value High (`valHi`) | `(value >> 8) & 0xFF` (Big-Endian high byte) |
-| `5` | Value Low (`valLo`) | `value & 0xFF` (Big-Endian low byte) |
+| `2` | Data Length | `0x02` |
+| `3` | Command (`cmd`) | `0x01` (`Temperature`) or `0x04` (`Show`) |
+| `4` | Value High (`valHi`) | `(value >> 8) & 0xFF` |
+| `5` | Value Low (`valLo`) | `value & 0xFF` |
 | `6` | Checksum (`cksum`) | `(byte[0] + byte[1] + byte[2] + byte[3] + byte[4] + byte[5]) & 0xFF` |
 | `7..63` | Padding | 57 zero bytes (`0x00`) |
 
-### Command Table
-
-| Command | Hex | Description | Value Format (`u16`) |
-| :--- | :---: | :--- | :--- |
-| `CMD_TEMPERATURE` | `0x01` | Renders number on the 7-segment display | Numeric value `0`–`99` (clamped up to `199`) |
-| `CMD_SHOW` | `0x04` | Powers display panel on or off | `1` = Screen On (`0x0001`), `0` = Screen Off (`0x0000`) |
-
-### Checksum Calculation
-
-```rust
-pub fn calculate_checksum(header1: u8, header2: u8, len: u8, cmd: u8, val_hi: u8, val_lo: u8) -> u8 {
-    (header1 as u16 + header2 as u16 + len as u16 + cmd as u16 + val_hi as u16 + val_lo as u16) as u8
-}
-```
-
 ---
 
-## 3. Communication Lifecycle
+## 3. Data & Control Flow
 
-```mermaid
-sequenceDiagram
-    participant App as RustCooling Service
-    participant Screen as ID-COOLING LCD Display
-
-    App->>Screen: Open HID Device (VID 0x1A86, PID 0xE317)
-    App->>Screen: Send CMD_SHOW (0x04, value: 1) [Power On]
-    
-    loop Polling Interval (e.g. 500-1000 ms)
-        Note over App: Read hardware telemetry (hwmon / MSR)
-        Note over App: Apply EMA smoothing & hysteresis deadband
-        App->>Screen: Send CMD_TEMPERATURE (0x01, value: smoothed_val)
-    end
-
-    Note over App: Shutdown signal
-    App->>Screen: Send CMD_SHOW (0x04, value: 0) [Power Off]
-    App->>Screen: Close HID Handle
-```
+1. **Background Worker (`MonitorService` in `src/service/mod.rs`):**
+   - Spawns a dedicated thread (high priority on Windows).
+   - Opens the HID device via `DeviceManager`, sends `CMD_SHOW(1)` on connect, and polls `TelemetryProvider::update()`.
+   - In `DisplayMode::Temp`, passes raw temperature through `TempSmoother` (EMA + hysteresis deadband).
+   - Optionally interpolates transitions in 50 ms steps (`render_animated_metric`) and publishes state to `MonitorState`.
+   - On shutdown, sends `CMD_SHOW(0)` unless `leave_screen_on()` was called (e.g. when handing off to `--daemon`).
+2. **Daemon Handoff (`src/app/mod.rs` + `src/service/lifecycle.rs`):**
+   - Closing the GUI (without tray) or exiting TUI with `Q`/`Esc`/`SIGHUP` stops the local `MonitorService` with `leave_screen_on()` and spawns a detached `--daemon` process (~2 MB RAM).
+   - `--stop` stops the daemon via PID file and opens the HID device directly to send `CMD_SHOW(0)`.
 
 ---
 
 ## 4. Telemetry Architecture
 
-### Linux (sysfs & hwmon):
-- **Temperature:** Discovered via `/sys/class/hwmon/hwmon*/temp*_input` matching known drivers (`k10temp`, `zenpower`, `coretemp`, `Tctl`, `Tdie`, `Package id 0`).
-- **Caching:** Sensor paths are cached in `LinuxTelemetry` (`cached_paths`) upon initialization. Avoid re-enumerating `/sys/class/hwmon` directory entries on every tick.
-- **CPU Load:** Computed from delta counters in `/proc/stat`.
-- **Permissions:** Unprivileged access enabled via `99-idcooling.rules` (`MODE="0666", TAG+="uaccess"`).
-
-### Windows (MSR via Kernel Driver):
-- **Driver:** Embedded ring-0 driver (`assets/driver/WinRing0x64.sys`) loaded dynamically via Windows Service Control Manager (`WinRing0_1_2_0`). Unloaded on process exit.
-- **MSR Queries:** Direct TjMax (`0x1A2`) and core thermal status (`0x19C`, `0x1B1`) reads.
-- **Fallback:** Graceful ACPI thermal zone readout via `sysinfo`.
+- **Linux (`src/telemetry/linux.rs`):**
+  - Discovers `/sys/class/hwmon/hwmon*/temp*_input` matching known CPU drivers (`coretemp`, `k10temp`, `zenpower`, `cpu_thermal`, `soc_thermal`), caches paths in `cached_paths`, and falls back to `/sys/class/thermal`.
+  - Computes CPU load from `/proc/stat` deltas.
+  - Unprivileged USB HID access is enabled via `packaging/linux/99-idcooling.rules`.
+- **Windows (`src/telemetry/windows.rs` & `driver.rs`):**
+  - Dynamically loads embedded `assets/driver/WinRing0x64.sys` via Windows SCM (`WinRing0_1_2_0`) to read MSRs (TjMax `0x1A2`, thermal status `0x19C` / `0x1B1`), unloading on exit.
+  - Falls back to `sysinfo` ACPI thermal zones if Ring 0 is unavailable.
+- **Shared Aggregation:** Both platforms use `telemetry::select_temperature(TempSource, ...)` in `src/telemetry/mod.rs`.
 
 ---
 
 ## 5. UI Architecture & Memory Optimization Rules
 
-### Zero-Bloat Memory Design:
 1. **Deferred Window Surface Initialization:**
-   - When launched with `--minimized`, **never** invoke `w.show()` or initialize an OpenGL surface before the user explicitly requests the window.
-   - Initializing FemtoVG/EGL loads GPU drivers (Mesa / NVIDIA shader compiler libraries) into resident memory (~50–80 MB RSS). Starting straight into the tray keeps the process at **~20–25 MB RSS**.
-2. **No GTK Runtime Dependency:**
-   - System tray integration is built on `tray-icon` and `muda` with `default-features = false`.
-   - Avoid `gtk::init()` or GTK event pump loops in the timer, which bring in Pango, ATK, and GtkStyleContext overhead.
-3. **UI Event Timer Frequency:**
-   - Periodic UI tick timer is set to **250 ms** (not 60 ms) to keep idle CPU usage at 0.0%.
+   - When launched with `--minimized`, **never** invoke `w.show()` before the user explicitly requests the window from the tray.
+   - Initializing FemtoVG/EGL loads GPU drivers (~50–80 MB RSS). Keeping the surface uninitialized in tray mode keeps RSS at **~20–25 MB**.
+2. **System Tray & GTK on Linux:**
+   - `tray-icon` and `muda` are configured with `default-features = false`.
+   - On Linux, `tray-icon` uses `libappindicator3`, which requires `gtk::init()` at GUI startup and `gtk::events_pending()` / `gtk::main_iteration_do(false)` inside the 250 ms UI timer (`src/gui/mod.rs`). Windows and `rustcooling-cli` have zero GTK dependency.
+3. **UI Timer Frequency:**
+   - The Slint UI sync timer runs at **250 ms** with property deduplication (`Cell`/`RefCell`) to keep idle CPU usage near 0%.
 4. **Dimensions & Localization:**
-   - Window dimensions: **360 x 352 px**.
-   - Supported languages: `en`, `ru`, `zh`, `de`, `fr` (managed by `I18n` singleton).
+   - Window size: **360 × 360 px** (title bar 44 px + content views).
+   - Languages: `en`, `ru`, `zh`, `de`, `fr` (loaded from `i18n/*.json`).
 
 ---
 
-## 6. Packaging & Deployment Matrix
+## 6. Build, Test & Release Conventions
 
-- **AppImage:** Standard portable Linux packages (`RustCooling-GUI`, `RustCooling-TUI`) produced via `appimagetool`.
-- **Debian (`.deb`):** Built with `packaging/deb/build_deb.sh` using `dpkg-deb`.
-- **RPM (`.rpm`):** Built with `packaging/rpm/build_rpm.sh` using `rpmbuild`.
-- **Arch Linux:** Built using `packaging/arch/PKGBUILD` and AUR package.
-- **Windows:** Standalone executable `RustCooling-1.0.0.exe`.
+- **Lint & Tests:** Always verify changes with:
+  ```bash
+  cargo clippy --all-targets -- -D warnings
+  cargo test
+  ```
+- **Version Sync:** `i18n::tests::test_all_translations_load_properly` asserts that `about_title` in every `i18n/*.json` matches `format!("RustCooling v{}", env!("CARGO_PKG_VERSION"))`. Always update `Cargo.toml`, `i18n/*.json`, `ui/app.slint`, and `packaging/*` together.
+- **Release Pipeline:** Pushing a git tag `vX.Y.Z` triggers `.github/workflows/release.yml`, producing Windows `.exe`, Linux GUI/TUI `.AppImage`, `.deb`, and `.rpm` artifacts.

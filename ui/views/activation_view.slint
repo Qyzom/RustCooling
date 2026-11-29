@@ -1,0 +1,173 @@
+import { AppButton, SelectPill } from "../components/widgets.slint";
+
+export component ActivationView inherits VerticalLayout {
+    in property <string> setting_language;
+    in property <bool> is_driver_installed;
+
+    in property <string> tr_activation_subtitle;
+    in property <string> tr_setting_language;
+    in property <string> tr_activation_driver_title;
+    in property <string> tr_activation_driver_desc;
+    in property <string> tr_activation_driver_btn;
+    in property <string> tr_activation_driver_installed;
+    in property <string> tr_activation_continue_btn;
+
+    callback change_language(string);
+    callback request_install_driver();
+    callback finish_activation();
+
+    width: 100%;
+    height: 100%;
+    padding-left: 14px;
+    padding-right: 14px;
+    padding-top: 6px;
+    padding-bottom: 12px;
+    spacing: 8px;
+
+    Flickable {
+        vertical-stretch: 1;
+        viewport-height: act_layout.preferred-height;
+
+        act_layout := VerticalLayout {
+            spacing: 8px;
+            padding-top: 2px;
+            padding-bottom: 4px;
+
+            Text {
+                text: root.tr_activation_subtitle;
+                font-size: 10px;
+                font-weight: 600;
+                color: #8c90a2;
+                horizontal-alignment: center;
+            }
+
+            Rectangle {
+                background: #171924;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: #272a38;
+                height: 60px;
+
+                VerticalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                    spacing: 6px;
+
+                    Text {
+                        text: root.tr_setting_language;
+                        font-size: 10px;
+                        font-weight: 700;
+                        color: #8c90a2;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 4px;
+                        height: 26px;
+
+                        SelectPill {
+                            text: "RU";
+                            is_selected: root.setting_language == "ru";
+                            clicked => { root.change_language("ru"); }
+                        }
+                        SelectPill {
+                            text: "EN";
+                            is_selected: root.setting_language == "en";
+                            clicked => { root.change_language("en"); }
+                        }
+                        SelectPill {
+                            text: "DE";
+                            is_selected: root.setting_language == "de";
+                            clicked => { root.change_language("de"); }
+                        }
+                        SelectPill {
+                            text: "FR";
+                            is_selected: root.setting_language == "fr";
+                            clicked => { root.change_language("fr"); }
+                        }
+                        SelectPill {
+                            text: "ZH";
+                            is_selected: root.setting_language == "zh";
+                            clicked => { root.change_language("zh"); }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                background: #171924;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: #272a38;
+
+                VerticalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-top: 10px;
+                    padding-bottom: 10px;
+                    spacing: 8px;
+
+                    Text {
+                        text: root.tr_activation_driver_title;
+                        font-size: 11px;
+                        font-weight: 700;
+                        color: #e2e4ed;
+                    }
+
+                    Text {
+                        text: root.tr_activation_driver_desc;
+                        font-size: 10px;
+                        font-weight: 500;
+                        color: #8c90a2;
+                        wrap: word-wrap;
+                    }
+
+                    if !root.is_driver_installed : AppButton {
+                        height: 32px;
+                        text: root.tr_activation_driver_btn;
+                        font-size: 10px;
+                        bg: #1e3a34;
+                        hover_bg: #284f47;
+                        text_color: #7bd0c1;
+                        clicked => {
+                            root.request_install_driver();
+                        }
+                    }
+
+                    if root.is_driver_installed : Rectangle {
+                        height: 32px;
+                        background: #162c26;
+                        border-radius: 8px;
+                        border-width: 1px;
+                        border-color: #235548;
+
+                        Text {
+                            width: 100%;
+                            height: 100%;
+                            text: root.tr_activation_driver_installed;
+                            font-size: 10px;
+                            font-weight: 700;
+                            color: #7bd0c1;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    AppButton {
+        height: 36px;
+        text: root.is_driver_installed ? root.tr_activation_continue_btn : (root.tr_activation_continue_btn + " (Sensors fallback)");
+        enabled: true;
+        bg: root.is_driver_installed ? #7bd0c1 : #181a24;
+        hover_bg: root.is_driver_installed ? #90dcd0 : #2e3346;
+        text_color: root.is_driver_installed ? #101218 : #e2e4ed;
+        font_size: 11px;
+        clicked => {
+            root.finish_activation();
+        }
+    }
+}

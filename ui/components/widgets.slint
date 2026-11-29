@@ -1,0 +1,165 @@
+export component AppButton inherits Rectangle {
+    in property <string> text;
+    in property <color> bg: #1e2230;
+    in property <color> hover_bg: #2e3346;
+    in property <color> text_color: #e2e4ed;
+    in property <length> font_size: 11px;
+    in property <bool> enabled: true;
+    callback clicked;
+
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: root.enabled ? #2e3346 : #1f222e;
+    background: !root.enabled ? root.bg : (touch.pressed ? root.bg : (touch.has-hover ? root.hover_bg : root.bg));
+    animate background { duration: 100ms; }
+
+    Text {
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        font-size: root.font_size;
+        font-weight: 700;
+        color: root.text_color;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            if root.enabled {
+                root.clicked();
+            }
+        }
+    }
+}
+
+export component SelectPill inherits Rectangle {
+    in property <string> text;
+    in property <bool> is_selected: false;
+    in property <color> active_color: #7bd0c1;
+    in property <color> active_bg: #1b3d35;
+    in property <length> font_size: 10px;
+    callback clicked;
+
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: root.is_selected ? root.active_color : (touch.has-hover ? #363a4d : #252837);
+    background: root.is_selected ? root.active_bg : (touch.has-hover ? #252837 : #1c1f2b);
+    animate background { duration: 100ms; }
+
+    Text {
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        font-size: root.font_size;
+        font-weight: 700;
+        color: root.is_selected ? root.active_color : (touch.has-hover ? #ffffff : #c4c6d2);
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component SettingHexInput inherits Rectangle {
+    in property <string> label: "VID 0x";
+    in-out property <string> value: "1A86";
+    callback changed(string);
+
+    height: 28px;
+    background: #141620;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: #272a38;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 4px;
+        alignment: center;
+
+        Text {
+            text: root.label;
+            font-size: 10px;
+            font-weight: 700;
+            color: #8c90a2;
+            vertical-alignment: center;
+        }
+
+        TextInput {
+            text <=> root.value;
+            font-size: 11px;
+            font-weight: 700;
+            color: #7bd0c1;
+            vertical-alignment: center;
+            edited => {
+                root.changed(self.text);
+            }
+        }
+    }
+}
+
+export component SettingSlider inherits Rectangle {
+    in property <int> min_val: 100;
+    in property <int> max_val: 3000;
+    in property <int> step: 50;
+    in-out property <int> value: 300;
+    callback changed(int);
+
+    height: 24px;
+    background: transparent;
+
+    track := Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: 6px;
+        border-radius: 3px;
+        background: #202434;
+        border-width: 1px;
+        border-color: #2b3044;
+
+        Rectangle {
+            x: 0px;
+            width: Math.max(0px, Math.min(parent.width, (parent.width - 16px) * (root.value - root.min_val) / (root.max_val - root.min_val) + 8px));
+            height: 100%;
+            border-radius: 3px;
+            background: #7bd0c1;
+        }
+
+        Rectangle {
+            x: Math.max(0px, Math.min(parent.width - 16px, (parent.width - 16px) * (root.value - root.min_val) / (root.max_val - root.min_val)));
+            y: (parent.height - self.height) / 2;
+            width: 16px;
+            height: 16px;
+            border-radius: 8px;
+            background: touch.has-hover ? #90dcd0 : #7bd0c1;
+            border-width: 2px;
+            border-color: #101218;
+            animate background { duration: 100ms; }
+        }
+    }
+
+    touch := TouchArea {
+        width: 100%;
+        height: 100%;
+        mouse-cursor: pointer;
+
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down || (event.kind == PointerEventKind.move && self.pressed) {
+                let ratio = (self.mouse-x - 8px) / (self.width - 16px);
+                let clamped_ratio = Math.max(0.0, Math.min(1.0, ratio));
+                let raw_val = root.min_val + clamped_ratio * (root.max_val - root.min_val);
+                let stepped = Math.round(raw_val / root.step) * root.step;
+                let final_val = Math.max(root.min_val, Math.min(root.max_val, Math.round(stepped)));
+                root.value = final_val;
+                root.changed(final_val);
+            }
+        }
+    }
+}

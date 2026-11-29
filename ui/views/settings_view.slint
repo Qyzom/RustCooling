@@ -1,0 +1,724 @@
+import { AppButton, SelectPill, SettingHexInput, SettingSlider } from "../components/widgets.slint";
+
+export component SettingsView inherits VerticalLayout {
+    in-out property <length> settings_viewport_y: 0px;
+    in-out property <string> setting_display_mode: "temp";
+    in-out property <bool> setting_autostart: false;
+    in-out property <int> setting_interval_ms: 300;
+    in-out property <bool> setting_animation_enabled: false;
+    in-out property <string> setting_language: "en";
+    in-out property <string> setting_temp_source: "package";
+    in-out property <int> setting_temp_smoothing: 1;
+    in-out property <string> setting_vid_hex: "1A86";
+    in-out property <string> setting_pid_hex: "E317";
+    in property <bool> show_driver_card: false;
+    in property <bool> is_driver_installed: false;
+
+    in property <string> tr_setting_display_mode;
+    in property <string> tr_mode_temp;
+    in property <string> tr_mode_load;
+    in property <string> tr_setting_interval;
+    in property <string> tr_setting_temp_smoothing;
+    in property <string> tr_smoothing_off;
+    in property <string> tr_setting_temp_source;
+    in property <string> tr_temp_src_package;
+    in property <string> tr_temp_src_core0;
+    in property <string> tr_temp_src_avg;
+    in property <string> tr_temp_src_max;
+    in property <string> tr_setting_animation;
+    in property <string> tr_anim_disabled;
+    in property <string> tr_anim_enabled;
+    in property <string> tr_setting_language;
+    in property <string> tr_setting_autostart;
+    in property <string> tr_autostart_off;
+    in property <string> tr_autostart_on;
+    in property <string> tr_setting_debug;
+    in property <string> tr_setting_driver_title;
+    in property <string> tr_driver_status_active;
+    in property <string> tr_driver_status_missing;
+    in property <string> tr_driver_btn_install;
+    in property <string> tr_setting_reset_defaults;
+    in property <string> tr_open_config_folder;
+    in property <string> tr_about_title;
+    in property <string> tr_about_desc;
+    in property <string> tr_btn_back;
+
+    callback save_settings(string, bool, int, string, bool, string, string, string, int);
+    callback request_install_driver();
+    callback reset_to_defaults();
+    callback open_config_folder();
+    callback open_url(string);
+    callback close_settings();
+
+    function emit_save() {
+        root.save_settings(
+            root.setting_display_mode,
+            root.setting_autostart,
+            root.setting_interval_ms,
+            root.setting_language,
+            root.setting_animation_enabled,
+            root.setting_temp_source,
+            root.setting_vid_hex,
+            root.setting_pid_hex,
+            root.setting_temp_smoothing
+        );
+    }
+
+    width: 100%;
+    height: 100%;
+    padding-left: 0px;
+    padding-right: 0px;
+    padding-top: 6px;
+    padding-bottom: 12px;
+    spacing: 8px;
+
+    Flickable {
+        vertical-stretch: 1;
+        viewport-y <=> root.settings_viewport_y;
+        viewport-height: settings_layout.preferred-height;
+
+        settings_layout := VerticalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            padding-top: 2px;
+            padding-bottom: 6px;
+            spacing: 8px;
+
+            // Display Mode
+            Rectangle {
+                background: #171924;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: #272a38;
+                height: 60px;
+
+                VerticalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                    spacing: 6px;
+
+                    Text {
+                        text: root.tr_setting_display_mode;
+                        font-size: 10px;
+                        font-weight: 700;
+                        color: #d4d6e2;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        height: 26px;
+
+                        SelectPill {
+                            text: root.tr_mode_temp;
+                            is_selected: root.setting_display_mode == "temp";
+                            active_color: #7bd0c1;
+                            active_bg: #1b3d35;
+                            clicked => {
+                                root.setting_display_mode = "temp";
+                                root.emit_save();
+                            }
+                        }
+                        SelectPill {
+                            text: root.tr_mode_load;
+                            is_selected: root.setting_display_mode == "load";
+                            active_color: #a8c7fa;
+                            active_bg: #192d47;
+                            clicked => {
+                                root.setting_display_mode = "load";
+                                root.emit_save();
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Polling Interval Slider
+            Rectangle {
+                background: #171924;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: #272a38;
+                height: 60px;
+
+                VerticalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                    spacing: 6px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+
+                        Text {
+                            text: root.tr_setting_interval;
+                            font-size: 10px;
+                            font-weight: 700;
+                            color: #d4d6e2;
+                            vertical-alignment: center;
+                        }
+
+                        Text {
+                            text: "\{root.setting_interval_ms} ms";
+                            font-size: 11px;
+                            font-weight: 800;
+                            color: #7bd0c1;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    SettingSlider {
+                        min_val: 100;
+                        max_val: 3000;
+                        step: 50;
+                        value <=> root.setting_interval_ms;
+                        changed(val) => {
+                            root.setting_interval_ms = val;
+                            root.emit_save();
+                        }
+                    }
+                }
+            }
+
+            // Temperature Smoothing Slider
+            Rectangle {
+                background: #171924;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: #272a38;
+                height: 60px;
+
+                VerticalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                    spacing: 6px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+
+                        Text {
+                            text: root.tr_setting_temp_smoothing;
+                            font-size: 10px;
+                            font-weight: 700;
+                            color: #d4d6e2;
+                            vertical-alignment: center;
+                        }
+
+                        Text {
+                            text: root.setting_temp_smoothing == 0 ? root.tr_smoothing_off : ((root.setting_temp_smoothing * 20) + " %");
+                            font-size: 11px;
+                            font-weight: 800;
+                            color: #7bd0c1;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    SettingSlider {
+                        min_val: 0;
+                        max_val: 5;
+                        step: 1;
+                        value <=> root.setting_temp_smoothing;
+                        changed(val) => {
+                            root.setting_temp_smoothing = val;
+                            root.emit_save();
+                        }
+                    }
+                }
+            }
+
+            // CPU Temperature Source
+            Rectangle {
+                background: #171924;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: #272a38;
+                height: 86px;
+
+                VerticalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                    spacing: 6px;
+
+                    Text {
+                        text: root.tr_setting_temp_source;
+                        font-size: 10px;
+                        font-weight: 700;
+                        color: #d4d6e2;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        height: 24px;
+
+                        SelectPill {
+                            text: root.tr_temp_src_package;
+                            is_selected: root.setting_temp_source == "package";
+                            clicked => {
+                                root.setting_temp_source = "package";
+                                root.emit_save();
+                            }
+                        }
+                        SelectPill {
+                            text: root.tr_temp_src_core0;
+                            is_selected: root.setting_temp_source == "core0";
+                            clicked => {
+                                root.setting_temp_source = "core0";
+                                root.emit_save();
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        height: 24px;
+
+                        SelectPill {
+                            text: root.tr_temp_src_avg;
+                            is_selected: root.setting_temp_source == "avg";
+                            clicked => {
+                                root.setting_temp_source = "avg";
+                                root.emit_save();
+                            }
+                        }
+                        SelectPill {
+                            text: root.tr_temp_src_max;
+                            is_selected: root.setting_temp_source == "max";
+                            clicked => {
+                                root.setting_temp_source = "max";
+                                root.emit_save();
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Transition Animation
+            Rectangle {
+                background: #171924;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: #272a38;
+                height: 60px;
+
+                VerticalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                    spacing: 6px;
+
+                    Text {
+                        text: root.tr_setting_animation;
+                        font-size: 10px;
+                        font-weight: 700;
+                        color: #d4d6e2;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        height: 26px;
+
+                        SelectPill {
+                            text: root.tr_anim_disabled;
+                            is_selected: !root.setting_animation_enabled;
+                            clicked => {
+                                root.setting_animation_enabled = false;
+                                root.emit_save();
+                            }
+                        }
+                        SelectPill {
+                            text: root.tr_anim_enabled;
+                            is_selected: root.setting_animation_enabled;
+                            clicked => {
+                                root.setting_animation_enabled = true;
+                                root.emit_save();
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Language Selection
+            Rectangle {
+                background: #171924;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: #272a38;
+                height: 86px;
+
+                VerticalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                    spacing: 6px;
+
+                    Text {
+                        text: root.tr_setting_language;
+                        font-size: 10px;
+                        font-weight: 700;
+                        color: #d4d6e2;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        height: 24px;
+
+                        SelectPill {
+                            text: "English";
+                            is_selected: root.setting_language == "en";
+                            clicked => {
+                                root.setting_language = "en";
+                                root.emit_save();
+                            }
+                        }
+                        SelectPill {
+                            text: "Русский";
+                            is_selected: root.setting_language == "ru";
+                            clicked => {
+                                root.setting_language = "ru";
+                                root.emit_save();
+                            }
+                        }
+                        SelectPill {
+                            text: "中文";
+                            is_selected: root.setting_language == "zh";
+                            clicked => {
+                                root.setting_language = "zh";
+                                root.emit_save();
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        height: 24px;
+
+                        SelectPill {
+                            text: "Deutsch";
+                            is_selected: root.setting_language == "de";
+                            clicked => {
+                                root.setting_language = "de";
+                                root.emit_save();
+                            }
+                        }
+                        SelectPill {
+                            text: "Français";
+                            is_selected: root.setting_language == "fr";
+                            clicked => {
+                                root.setting_language = "fr";
+                                root.emit_save();
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Autostart
+            Rectangle {
+                background: #171924;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: #272a38;
+                height: 60px;
+
+                VerticalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                    spacing: 6px;
+
+                    Text {
+                        text: root.tr_setting_autostart;
+                        font-size: 10px;
+                        font-weight: 700;
+                        color: #d4d6e2;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        height: 26px;
+
+                        SelectPill {
+                            text: root.tr_autostart_off;
+                            is_selected: !root.setting_autostart;
+                            clicked => {
+                                root.setting_autostart = false;
+                                root.emit_save();
+                            }
+                        }
+                        SelectPill {
+                            text: root.tr_autostart_on;
+                            is_selected: root.setting_autostart;
+                            clicked => {
+                                root.setting_autostart = true;
+                                root.emit_save();
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Hardware & USB VID / PID
+            Rectangle {
+                background: #171924;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: #272a38;
+                height: 66px;
+
+                VerticalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                    spacing: 6px;
+
+                    Text {
+                        text: root.tr_setting_debug;
+                        font-size: 10px;
+                        font-weight: 700;
+                        color: #d4d6e2;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+
+                        SettingHexInput {
+                            label: "VID 0x";
+                            value <=> root.setting_vid_hex;
+                            changed(val) => {
+                                root.setting_vid_hex = val;
+                                root.emit_save();
+                            }
+                        }
+
+                        SettingHexInput {
+                            label: "PID 0x";
+                            value <=> root.setting_pid_hex;
+                            changed(val) => {
+                                root.setting_pid_hex = val;
+                                root.emit_save();
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Sensor Driver / udev Permissions
+            if root.show_driver_card : Rectangle {
+                background: #171924;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: #272a38;
+                height: 60px;
+
+                VerticalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                    spacing: 6px;
+
+                    Text {
+                        text: root.tr_setting_driver_title;
+                        font-size: 10px;
+                        font-weight: 700;
+                        color: #d4d6e2;
+                    }
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        height: 26px;
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: start;
+
+                            Rectangle {
+                                width: 6px;
+                                height: 6px;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: 3px;
+                                background: root.is_driver_installed ? #7bd0c1 : #ffb4ab;
+                            }
+
+                            Text {
+                                text: root.is_driver_installed ? root.tr_driver_status_active : root.tr_driver_status_missing;
+                                font-size: 9px;
+                                font-weight: 700;
+                                color: root.is_driver_installed ? #7bd0c1 : #ffb4ab;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        AppButton {
+                            width: 90px;
+                            height: 26px;
+                            text: root.tr_driver_btn_install;
+                            font_size: 10px;
+                            bg: #1e3a34;
+                            hover_bg: #284f47;
+                            text_color: #7bd0c1;
+                            clicked => {
+                                root.request_install_driver();
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Reset to Defaults
+            Rectangle {
+                background: #171924;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: #272a38;
+                height: 42px;
+
+                touch_reset := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.reset_to_defaults();
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        alignment: space-between;
+
+                        Text {
+                            text: root.tr_setting_reset_defaults;
+                            font-size: 10px;
+                            font-weight: 700;
+                            color: touch_reset.has-hover ? #ffb4ab : #d4d6e2;
+                            vertical-alignment: center;
+                            animate color { duration: 100ms; }
+                        }
+
+                        Text {
+                            text: "↗";
+                            font-size: 13px;
+                            font-weight: 800;
+                            color: touch_reset.has-hover ? #ffb4ab : #8c90a2;
+                            vertical-alignment: center;
+                            animate color { duration: 100ms; }
+                        }
+                    }
+                }
+            }
+
+            // Open Config Directory
+            Rectangle {
+                background: #171924;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: #272a38;
+                height: 42px;
+
+                touch_cfg := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.open_config_folder();
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        alignment: space-between;
+
+                        Text {
+                            text: root.tr_open_config_folder;
+                            font-size: 10px;
+                            font-weight: 700;
+                            color: touch_cfg.has-hover ? #ffffff : #d4d6e2;
+                            vertical-alignment: center;
+                            animate color { duration: 100ms; }
+                        }
+
+                        Text {
+                            text: "↗";
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: touch_cfg.has-hover ? #ffffff : #7bd0c1;
+                            vertical-alignment: center;
+                            animate color { duration: 100ms; }
+                        }
+                    }
+                }
+            }
+
+            // About & GitHub Link
+            Rectangle {
+                background: #171924;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: #272a38;
+                height: 50px;
+
+                touch_about := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.open_url("https://github.com/Qyzom/RustCooling");
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        alignment: space-between;
+
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+
+                            Text {
+                                text: root.tr_about_title;
+                                font-size: 10px;
+                                font-weight: 700;
+                                color: #e2e4ed;
+                            }
+
+                            Text {
+                                text: root.tr_about_desc;
+                                font-size: 9px;
+                                font-weight: 600;
+                                color: touch_about.has-hover ? #90dcd0 : #7bd0c1;
+                                animate color { duration: 100ms; }
+                            }
+                        }
+
+                        Text {
+                            text: "↗";
+                            font-size: 13px;
+                            font-weight: 800;
+                            color: touch_about.has-hover ? #ffffff : #7bd0c1;
+                            vertical-alignment: center;
+                            animate color { duration: 100ms; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    HorizontalLayout {
+        height: 40px;
+        padding-left: 14px;
+        padding-right: 14px;
+
+        AppButton {
+            text: root.tr_btn_back;
+            clicked => {
+                root.emit_save();
+                root.close_settings();
+            }
+        }
+    }
+}

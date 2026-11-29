@@ -2,7 +2,7 @@ pub mod autostart;
 pub mod lifecycle;
 pub mod single_instance;
 
-use crate::config::AppConfig;
+use crate::config::{AppConfig, DisplayMode};
 use crate::hid::DeviceManager;
 use crate::telemetry::{create_telemetry_provider, CpuMetrics};
 use log::{debug, info, warn};
@@ -19,6 +19,12 @@ pub struct MonitorState {
     pub broadcast_value: Arc<Mutex<String>>,
 }
 
+impl Default for MonitorState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl MonitorState {
     pub fn new() -> Self {
         Self {
@@ -26,6 +32,47 @@ impl MonitorState {
             is_connected: Arc::new(AtomicBool::new(false)),
             broadcast_label: Arc::new(Mutex::new(crate::i18n::I18n::get().metric_temperature)),
             broadcast_value: Arc::new(Mutex::new("—".to_string())),
+        }
+    }
+}
+
+/// Pure mathematical EMA smoothing filter with hysteresis deadband.
+#[derive(Debug, Default)]
+pub struct TempSmoother {
+    smoothed: Option<f32>,
+}
+
+impl TempSmoother {
+    pub fn reset(&mut self) {
+        self.smoothed = None;
+    }
+
+    pub fn smooth(&mut self, raw_temp: f32, last_val: Option<u16>, smoothing: u32) -> u16 {
+        if raw_temp.is_nan() || !raw_temp.is_finite() {
+            return last_val.unwrap_or(0);
+        }
+
+        if smoothing == 0 {
+            self.smoothed = Some(raw_temp);
+            return raw_temp.round().clamp(0.0, 199.0) as u16;
+        }
+
+        let alpha = 1.0 / (1.0 + smoothing as f32 * 0.4);
+        let new_val = match self.smoothed {
+            Some(prev) => prev * (1.0 - alpha) + raw_temp * alpha,
+            None => raw_temp,
+        };
+        self.smoothed = Some(new_val);
+        let rounded = new_val.round().clamp(0.0, 199.0) as u16;
+
+        if let Some(prev) = last_val {
+            if (rounded as i32 - prev as i32).abs() < smoothing as i32 {
+                prev
+            } else {
+                rounded
+            }
+        } else {
+            rounded
         }
     }
 }
@@ -77,11 +124,10 @@ impl MonitorService {
             let mut active_vid = 0u16;
             let mut active_pid = 0u16;
             let mut last_displayed_val: Option<u16> = None;
-            let mut last_display_mode = String::new();
-            let mut smoothed_temp: Option<f32> = None;
+            let mut last_display_mode: Option<DisplayMode> = None;
+            let mut smoother = TempSmoother::default();
 
             while running.load(Ordering::Relaxed) {
-                // Read current display configuration
                 let (
                     display_mode,
                     interval_ms,
@@ -91,11 +137,11 @@ impl MonitorService {
                     custom_vid,
                     custom_pid,
                 ) = {
-                    let cfg = config.lock().unwrap();
+                    let cfg = config.lock().unwrap_or_else(|e| e.into_inner());
                     (
-                        cfg.display_mode.clone(),
+                        cfg.display_mode,
                         cfg.update_interval_ms.clamp(100, 3000),
-                        cfg.temp_source.clone(),
+                        cfg.temp_source,
                         cfg.temp_smoothing.min(5),
                         cfg.animation_enabled,
                         cfg.custom_vid,
@@ -103,14 +149,12 @@ impl MonitorService {
                     )
                 };
 
-                // Reset smoothing state if mode changed
-                if display_mode != last_display_mode {
+                if last_display_mode != Some(display_mode) {
                     last_displayed_val = None;
-                    smoothed_temp = None;
-                    last_display_mode = display_mode.clone();
+                    smoother.reset();
+                    last_display_mode = Some(display_mode);
                 }
 
-                // Reconnect if VID/PID changed
                 if active_vid != 0 && (custom_vid != active_vid || custom_pid != active_pid) {
                     info!(
                         "VID/PID configuration changed: 0x{:04X}:0x{:04X} -> 0x{:04X}:0x{:04X}",
@@ -118,12 +162,11 @@ impl MonitorService {
                     );
                     device.close_device();
                     state.is_connected.store(false, Ordering::SeqCst);
-                    smoothed_temp = None;
+                    smoother.reset();
                 }
                 active_vid = custom_vid;
                 active_pid = custom_pid;
 
-                // Ensure device is connected
                 if !device.is_connected() {
                     if device.open_device(custom_vid, custom_pid) {
                         info!(
@@ -144,8 +187,7 @@ impl MonitorService {
                     }
                 }
 
-                // Update Telemetry with chosen temp source
-                telemetry.set_temp_source(&temp_source);
+                telemetry.set_temp_source(temp_source);
                 telemetry.update();
                 let metrics = telemetry.get_metrics();
 
@@ -153,45 +195,10 @@ impl MonitorService {
                     *m = metrics.clone();
                 }
 
-                // Pure mathematical EMA smoothing filter with deadband
-                let calc_smoothed_temp = |raw_temp: f32,
-                                          smoothed: &mut Option<f32>,
-                                          last_val: Option<u16>,
-                                          smoothing: u32|
-                 -> u16 {
-                    if raw_temp.is_nan() || !raw_temp.is_finite() {
-                        return last_val.unwrap_or(0);
-                    }
-
-                    if smoothing == 0 {
-                        *smoothed = Some(raw_temp);
-                        raw_temp.round().clamp(0.0, 199.0) as u16
-                    } else {
-                        let alpha = 1.0 / (1.0 + smoothing as f32 * 0.4);
-                        let new_val = match *smoothed {
-                            Some(prev) => prev * (1.0 - alpha) + raw_temp * alpha,
-                            None => raw_temp,
-                        };
-                        *smoothed = Some(new_val);
-                        let rounded = new_val.round().clamp(0.0, 199.0) as u16;
-
-                        if let Some(prev) = last_val {
-                            if (rounded as i32 - prev as i32).abs() < smoothing as i32 {
-                                prev
-                            } else {
-                                rounded
-                            }
-                        } else {
-                            rounded
-                        }
-                    }
-                };
-
                 let mut time_spent_animating = 0u64;
 
-                // Dispatch metric to LCD display and broadcast UI state
-                match display_mode.as_str() {
-                    "load" => {
+                match display_mode {
+                    DisplayMode::Load => {
                         if let Ok(mut lbl) = state.broadcast_label.lock() {
                             *lbl = crate::i18n::I18n::get().metric_load;
                         }
@@ -211,18 +218,13 @@ impl MonitorService {
                             *val = "—".to_string();
                         }
                     }
-                    _ => {
-                        // Default: "temp"
+                    DisplayMode::Temp => {
                         if let Ok(mut lbl) = state.broadcast_label.lock() {
                             *lbl = crate::i18n::I18n::get().metric_temperature;
                         }
                         if let Some(temp_f) = metrics.temperature {
-                            let target_val = calc_smoothed_temp(
-                                temp_f,
-                                &mut smoothed_temp,
-                                last_displayed_val,
-                                temp_smoothing,
-                            );
+                            let target_val =
+                                smoother.smooth(temp_f, last_displayed_val, temp_smoothing);
                             time_spent_animating = render_animated_metric(
                                 target_val,
                                 "°C",
@@ -249,7 +251,6 @@ impl MonitorService {
                 }
             }
 
-            // Graceful shutdown: turn off display if requested
             if device.power_off_on_drop.load(Ordering::SeqCst) {
                 debug!("Sending CMD_SHOW(0) and closing device...");
                 let _ = device.send_show(false);
@@ -364,13 +365,26 @@ mod tests {
 
     #[test]
     fn test_calculate_step_delay_roller() {
-        // 10 steps * 50ms = 500ms <= 1000ms -> fixed 50ms base delay
         assert_eq!(calculate_step_delay(10, 1000), 50);
-        // 100 steps * 50ms = 5000ms > 300ms -> accelerates to 300ms / 100 = 3ms
         assert_eq!(calculate_step_delay(100, 300), 3);
-        // 1 step * 50ms = 50ms <= 300ms -> 50ms
         assert_eq!(calculate_step_delay(1, 300), 50);
-        // 0 steps -> interval
         assert_eq!(calculate_step_delay(0, 500), 500);
+    }
+
+    #[test]
+    fn test_temp_smoother() {
+        let mut smoother = TempSmoother::default();
+        // Disabled smoothing passes rounded raw value
+        assert_eq!(smoother.smooth(45.6, None, 0), 46);
+        // NaN/Inf falls back to last value
+        assert_eq!(smoother.smooth(f32::NAN, Some(46), 1), 46);
+        assert_eq!(smoother.smooth(f32::INFINITY, None, 1), 0);
+
+        // Hysteresis deadband suppresses 1C jitter when smoothing=2
+        smoother.reset();
+        let first = smoother.smooth(50.0, None, 2);
+        assert_eq!(first, 50);
+        let jitter = smoother.smooth(51.0, Some(first), 2);
+        assert_eq!(jitter, 50);
     }
 }
