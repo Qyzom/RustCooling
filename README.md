@@ -110,11 +110,11 @@ Pre-built binaries for each release are available on the [**Releases**](https://
 
 | Platform | GUI Edition | TUI / CLI Edition |
 | :--- | :--- | :--- |
-| **Linux (AppImage)** | `RustCooling-GUI-1.0.0.AppImage` | `RustCooling-TUI-1.0.0.AppImage` |
-| **Ubuntu / Debian** | `RustCooling-GUI-1.0.0.deb` | `RustCooling-TUI-1.0.0.deb` |
-| **Fedora / RHEL** | `RustCooling-GUI-1.0.0.rpm` | `RustCooling-TUI-1.0.0.rpm` |
+| **Linux (AppImage)** | `RustCooling-GUI-1.0.1.AppImage` | `RustCooling-TUI-1.0.1.AppImage` |
+| **Ubuntu / Debian** | `RustCooling-GUI-1.0.1.deb` | `RustCooling-TUI-1.0.1.deb` |
+| **Fedora / RHEL** | `RustCooling-GUI-1.0.1.rpm` | `RustCooling-TUI-1.0.1.rpm` |
 | **Arch Linux** | `PKGBUILD` in `packaging/arch` | `PKGBUILD` in `packaging/arch` |
-| **Windows 10 / 11** | `RustCooling-1.0.0.exe` | — |
+| **Windows 10 / 11** | `RustCooling-1.0.1.exe` | — |
 
 #### Linux USB Permissions (udev)
 

@@ -1,24 +1,143 @@
 use serde::{Deserialize, Serialize};
+use std::fmt;
 use std::fs;
 use std::path::PathBuf;
+use std::str::FromStr;
+
+/// Active telemetry metric shown on the cooler LCD display.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DisplayMode {
+    #[default]
+    Temp,
+    Load,
+}
+
+impl DisplayMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Temp => "temp",
+            Self::Load => "load",
+        }
+    }
+}
+
+impl fmt::Display for DisplayMode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl FromStr for DisplayMode {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().to_lowercase().as_str() {
+            "load" => Ok(Self::Load),
+            "temp" => Ok(Self::Temp),
+            _ => Err(()),
+        }
+    }
+}
+
+/// CPU temperature sensor aggregation mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TempSource {
+    #[default]
+    Package,
+    Core0,
+    Avg,
+    Max,
+}
+
+impl TempSource {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Package => "package",
+            Self::Core0 => "core0",
+            Self::Avg => "avg",
+            Self::Max => "max",
+        }
+    }
+}
+
+impl fmt::Display for TempSource {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl FromStr for TempSource {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().to_lowercase().as_str() {
+            "package" => Ok(Self::Package),
+            "core0" => Ok(Self::Core0),
+            "avg" => Ok(Self::Avg),
+            "max" => Ok(Self::Max),
+            _ => Err(()),
+        }
+    }
+}
+
+/// Autostart launch mode on system login.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AutostartMode {
+    #[default]
+    None,
+    Daemon,
+    Gui,
+}
+
+impl AutostartMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Daemon => "daemon",
+            Self::Gui => "gui",
+        }
+    }
+}
+
+impl fmt::Display for AutostartMode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl FromStr for AutostartMode {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().to_lowercase().as_str() {
+            "none" => Ok(Self::None),
+            "daemon" => Ok(Self::Daemon),
+            "gui" => Ok(Self::Gui),
+            _ => Err(()),
+        }
+    }
+}
 
 /// Persistent application configuration stored in the standard XDG / OS config directory.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {
     /// Whether the application launches automatically on system login.
-    #[serde(default = "default_false")]
+    #[serde(default)]
     pub auto_start: bool,
     /// Refresh interval for screen updates in milliseconds (100–3000 ms).
     #[serde(default = "default_interval")]
     pub update_interval_ms: u64,
-    /// Active telemetry metric shown on pump screen: "temp", "load".
-    #[serde(default = "default_display_mode")]
-    pub display_mode: String,
-    /// CPU temperature source sensor: "package", "core0", "avg", "max".
-    #[serde(default = "default_temp_source")]
-    pub temp_source: String,
+    /// Active telemetry metric shown on pump screen.
+    #[serde(default)]
+    pub display_mode: DisplayMode,
+    /// CPU temperature source sensor.
+    #[serde(default)]
+    pub temp_source: TempSource,
     /// Whether transition animation is enabled (roller effect with 50 ms tick).
-    #[serde(default = "default_false")]
+    #[serde(default)]
     pub animation_enabled: bool,
     /// UI language code: "en", "ru", "zh", "de", "fr".
     #[serde(default = "default_language")]
@@ -33,11 +152,11 @@ pub struct AppConfig {
     #[serde(default = "default_temp_smoothing")]
     pub temp_smoothing: u32,
     /// Whether the first-run activation / setup wizard was completed.
-    #[serde(default = "default_false")]
+    #[serde(default)]
     pub first_run_completed: bool,
     /// Autostart mode: "none", "daemon", "gui".
-    #[serde(default = "default_autostart_mode")]
-    pub autostart_mode: String,
+    #[serde(default)]
+    pub autostart_mode: AutostartMode,
     /// Whether system tray icon is enabled.
     #[serde(default = "default_true")]
     pub show_tray: bool,
@@ -47,28 +166,12 @@ fn default_true() -> bool {
     true
 }
 
-fn default_autostart_mode() -> String {
-    "none".to_string()
-}
-
 fn default_temp_smoothing() -> u32 {
     1
 }
 
-fn default_false() -> bool {
-    false
-}
-
 fn default_interval() -> u64 {
     300
-}
-
-fn default_display_mode() -> String {
-    "temp".to_string()
-}
-
-fn default_temp_source() -> String {
-    "package".to_string()
 }
 
 fn default_language() -> String {
@@ -87,16 +190,16 @@ impl Default for AppConfig {
     fn default() -> Self {
         Self {
             auto_start: false,
-            update_interval_ms: 300,
-            display_mode: "temp".to_string(),
-            temp_source: "package".to_string(),
+            update_interval_ms: default_interval(),
+            display_mode: DisplayMode::Temp,
+            temp_source: TempSource::Package,
             animation_enabled: false,
-            language: "en".to_string(),
-            custom_vid: 0x1A86,
-            custom_pid: 0xE317,
-            temp_smoothing: 1,
+            language: default_language(),
+            custom_vid: default_vid(),
+            custom_pid: default_pid(),
+            temp_smoothing: default_temp_smoothing(),
             first_run_completed: false,
-            autostart_mode: "none".to_string(),
+            autostart_mode: AutostartMode::None,
             show_tray: true,
         }
     }
@@ -176,28 +279,29 @@ impl AppConfig {
 
         if path.exists() {
             if let Ok(data) = fs::read_to_string(&path) {
-                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&data) {
-                    if let Ok(mut cfg) = serde_json::from_value::<AppConfig>(val.clone()) {
-                        if cfg.display_mode != "temp" && cfg.display_mode != "load" {
-                            cfg.display_mode = "temp".to_string();
-                        }
-                        if cfg.update_interval_ms > 3000 || cfg.update_interval_ms < 100 {
-                            cfg.update_interval_ms = cfg.update_interval_ms.clamp(100, 3000);
-                        }
-                        cfg.temp_smoothing = cfg.temp_smoothing.min(5);
-                        if cfg.autostart_mode == "none" && cfg.auto_start {
-                            cfg.autostart_mode = "gui".to_string();
-                        } else if cfg.autostart_mode != "none" {
-                            cfg.auto_start = true;
-                        }
-                        return cfg;
-                    }
+                if let Ok(mut cfg) = serde_json::from_str::<AppConfig>(&data) {
+                    cfg.normalize();
+                    return cfg;
                 }
             }
         }
+
         let default_cfg = Self::default();
         let _ = default_cfg.save();
         default_cfg
+    }
+
+    pub fn normalize(&mut self) {
+        self.update_interval_ms = self.update_interval_ms.clamp(100, 3000);
+        self.temp_smoothing = self.temp_smoothing.min(5);
+        if self.language.is_empty() {
+            self.language = "en".to_string();
+        }
+        if self.autostart_mode == AutostartMode::None && self.auto_start {
+            self.autostart_mode = AutostartMode::Gui;
+        } else if self.autostart_mode != AutostartMode::None {
+            self.auto_start = true;
+        }
     }
 
     pub fn save(&self) -> Result<(), String> {
@@ -218,11 +322,32 @@ mod tests {
     #[test]
     fn test_default_config() {
         let cfg = AppConfig::default();
-        assert_eq!(cfg.display_mode, "temp");
+        assert_eq!(cfg.display_mode, DisplayMode::Temp);
+        assert_eq!(cfg.temp_source, TempSource::Package);
+        assert_eq!(cfg.autostart_mode, AutostartMode::None);
         assert_eq!(cfg.update_interval_ms, 300);
         assert_eq!(cfg.temp_smoothing, 1);
         assert_eq!(cfg.custom_vid, 0x1A86);
         assert_eq!(cfg.custom_pid, 0xE317);
+    }
+
+    #[test]
+    fn test_config_serde_roundtrip_and_normalize() {
+        let json = r#"{
+            "display_mode": "load",
+            "temp_source": "max",
+            "update_interval_ms": 50,
+            "temp_smoothing": 99,
+            "autostart_mode": "daemon"
+        }"#;
+        let mut cfg: AppConfig = serde_json::from_str(json).unwrap();
+        cfg.normalize();
+        assert_eq!(cfg.display_mode, DisplayMode::Load);
+        assert_eq!(cfg.temp_source, TempSource::Max);
+        assert_eq!(cfg.update_interval_ms, 100);
+        assert_eq!(cfg.temp_smoothing, 5);
+        assert_eq!(cfg.autostart_mode, AutostartMode::Daemon);
+        assert!(cfg.auto_start);
     }
 
     #[test]

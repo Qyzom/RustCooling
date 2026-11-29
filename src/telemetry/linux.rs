@@ -1,4 +1,5 @@
-use super::{CpuMetrics, TelemetryProvider};
+use super::{select_temperature, CpuMetrics, TelemetryProvider};
+use crate::config::TempSource;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -6,7 +7,7 @@ pub struct LinuxTelemetry {
     prev_idle: u64,
     prev_total: u64,
     metrics: CpuMetrics,
-    temp_source: String,
+    temp_source: TempSource,
     cached_paths: Vec<PathBuf>,
 }
 
@@ -16,7 +17,7 @@ impl Default for LinuxTelemetry {
             prev_idle: 0,
             prev_total: 0,
             metrics: CpuMetrics::default(),
-            temp_source: "package".to_string(),
+            temp_source: TempSource::Package,
             cached_paths: Vec::new(),
         }
     }
@@ -53,18 +54,12 @@ impl LinuxTelemetry {
             }
 
             if !readings.is_empty() {
-                return match self.temp_source.as_str() {
-                    "core0" => readings.first().copied(),
-                    "avg" => {
-                        let sum: f32 = readings.iter().sum();
-                        Some((sum / readings.len() as f32).round())
-                    }
-                    "max" => {
-                        let m = readings.iter().cloned().fold(f32::MIN, f32::max);
-                        Some(m.round())
-                    }
-                    _ => readings.first().copied(), // package is single sensor
-                };
+                return select_temperature(
+                    self.temp_source,
+                    readings.first().copied(),
+                    readings.first().copied(),
+                    &readings,
+                );
             }
 
             // If reading from cached paths failed, clear cache and re-discover
@@ -172,36 +167,34 @@ impl LinuxTelemetry {
                     }
                 }
 
-                match self.temp_source.as_str() {
-                    "core0" => {
+                match self.temp_source {
+                    TempSource::Core0 => {
                         if let Some((p, c)) = core0_path.or_else(|| core_paths.first().cloned()).or(package_path) {
                             self.cached_paths = vec![p];
                             return Some(c);
                         }
                     }
-                    "avg" => {
+                    TempSource::Avg => {
                         if !core_paths.is_empty() {
-                            let sum: f32 = core_paths.iter().map(|(_, c)| c).sum();
-                            let avg = (sum / core_paths.len() as f32).round();
+                            let vals: Vec<f32> = core_paths.iter().map(|(_, c)| *c).collect();
                             self.cached_paths = core_paths.into_iter().map(|(p, _)| p).collect();
-                            return Some(avg);
+                            return select_temperature(TempSource::Avg, None, None, &vals);
                         } else if let Some((p, c)) = package_path {
                             self.cached_paths = vec![p];
                             return Some(c);
                         }
                     }
-                    "max" => {
+                    TempSource::Max => {
                         if !core_paths.is_empty() {
-                            let max_val = core_paths.iter().map(|(_, c)| *c).fold(f32::MIN, f32::max).round();
+                            let vals: Vec<f32> = core_paths.iter().map(|(_, c)| *c).collect();
                             self.cached_paths = core_paths.into_iter().map(|(p, _)| p).collect();
-                            return Some(max_val);
+                            return select_temperature(TempSource::Max, None, None, &vals);
                         } else if let Some((p, c)) = package_path {
                             self.cached_paths = vec![p];
                             return Some(c);
                         }
                     }
-                    _ => {
-                        // "package" or default
+                    TempSource::Package => {
                         if let Some((p, c)) = package_path.or_else(|| core_paths.first().cloned()) {
                             self.cached_paths = vec![p];
                             return Some(c);
@@ -270,9 +263,9 @@ impl LinuxTelemetry {
 }
 
 impl TelemetryProvider for LinuxTelemetry {
-    fn set_temp_source(&mut self, source: &str) {
+    fn set_temp_source(&mut self, source: TempSource) {
         if self.temp_source != source {
-            self.temp_source = source.to_string();
+            self.temp_source = source;
             self.cached_paths.clear();
         }
     }
@@ -294,7 +287,7 @@ mod tests {
     #[test]
     fn test_linux_telemetry_initialization() {
         let mut provider = LinuxTelemetry::new();
-        provider.set_temp_source("package");
+        provider.set_temp_source(TempSource::Package);
         provider.update();
         let metrics = provider.get_metrics();
         if let Some(t) = metrics.temperature {

@@ -1,5 +1,6 @@
 use super::driver::{read_physical_temperatures, DriverHandle};
-use super::{CpuMetrics, TelemetryProvider};
+use super::{select_temperature, CpuMetrics, TelemetryProvider};
+use crate::config::TempSource;
 use sysinfo::{Components, CpuRefreshKind, RefreshKind, System};
 
 pub struct WindowsTelemetry {
@@ -7,7 +8,7 @@ pub struct WindowsTelemetry {
     components: Components,
     driver_handle: Option<DriverHandle>,
     metrics: CpuMetrics,
-    temp_source: String,
+    temp_source: TempSource,
 }
 
 impl WindowsTelemetry {
@@ -25,7 +26,7 @@ impl WindowsTelemetry {
             components: comps,
             driver_handle: drv,
             metrics: CpuMetrics::default(),
-            temp_source: "package".to_string(),
+            temp_source: TempSource::Package,
         }
     }
 }
@@ -37,8 +38,8 @@ impl Default for WindowsTelemetry {
 }
 
 impl TelemetryProvider for WindowsTelemetry {
-    fn set_temp_source(&mut self, source: &str) {
-        self.temp_source = source.to_string();
+    fn set_temp_source(&mut self, source: TempSource) {
+        self.temp_source = source;
     }
 
     fn update(&mut self) {
@@ -100,38 +101,12 @@ impl TelemetryProvider for WindowsTelemetry {
 
         self.metrics.load_percent = Some(load);
 
-        let chosen_temp: Option<f32> = match self.temp_source.as_str() {
-            "core0" => core0_temp
-                .or_else(|| core_temps.first().copied())
-                .or(package_temp),
-            "avg" => {
-                if !core_temps.is_empty() {
-                    let sum: f32 = core_temps.iter().sum();
-                    Some((sum / core_temps.len() as f32).round())
-                } else {
-                    package_temp
-                }
-            }
-            "max" => {
-                if !core_temps.is_empty() {
-                    let m = core_temps.iter().cloned().fold(f32::MIN, f32::max);
-                    Some(m.round())
-                } else {
-                    package_temp
-                }
-            }
-            _ => {
-                // "package" or default: package sensor or highest core without fake heuristics
-                package_temp.or_else(|| {
-                    if !core_temps.is_empty() {
-                        let m = core_temps.iter().cloned().fold(f32::MIN, f32::max);
-                        Some(m.round())
-                    } else {
-                        None
-                    }
-                })
-            }
-        };
+        let chosen_temp = select_temperature(
+            self.temp_source,
+            package_temp,
+            core0_temp,
+            &core_temps,
+        );
 
         self.metrics.temperature = chosen_temp.map(|t| t.round());
     }
@@ -152,12 +127,17 @@ mod tests {
         for (i, cpu) in t.system.cpus().iter().enumerate() {
             println!("CPU {}: usage={:.1}%", i, cpu.cpu_usage());
         }
-        for src in &["package", "core0", "avg", "max"] {
-            t.set_temp_source(src);
+        for src in &[
+            TempSource::Package,
+            TempSource::Core0,
+            TempSource::Avg,
+            TempSource::Max,
+        ] {
+            t.set_temp_source(*src);
             t.update();
             let m = t.get_metrics();
             println!(
-                "Source {}: Temp={:?}°C, Load={:?}%",
+                "Source {:?}: Temp={:?}°C, Load={:?}%",
                 src, m.temperature, m.load_percent
             );
         }

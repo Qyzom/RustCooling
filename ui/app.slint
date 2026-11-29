@@ -4,173 +4,9 @@ import "../assets/fonts/Unbounded-ExtraBold.ttf";
 import "../assets/fonts/Unbounded-Black.ttf";
 import "../assets/fonts/NotoSansSC-Bold.ttf";
 
-component AppButton inherits Rectangle {
-    in property <string> text;
-    in property <color> bg: #1e2230;
-    in property <color> hover_bg: #2e3346;
-    in property <color> text_color: #e2e4ed;
-    in property <length> font_size: 11px;
-    in property <bool> enabled: true;
-    callback clicked;
-
-    border-radius: 12px;
-    border-width: 1px;
-    border-color: root.enabled ? #2e3346 : #1f222e;
-    background: !root.enabled ? root.bg : (touch.pressed ? root.bg : (touch.has-hover ? root.hover_bg : root.bg));
-    animate background { duration: 100ms; }
-
-    Text {
-        width: 100%;
-        height: 100%;
-        text: root.text;
-        font-size: root.font_size;
-        font-weight: 700;
-        color: root.text_color;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-
-    touch := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: root.enabled ? pointer : default;
-        clicked => {
-            if root.enabled {
-                root.clicked();
-            }
-        }
-    }
-}
-
-component SelectPill inherits Rectangle {
-    in property <string> text;
-    in property <bool> is_selected: false;
-    in property <color> active_color: #7bd0c1;
-    in property <color> active_bg: #1b3d35;
-    in property <length> font_size: 10px;
-    callback clicked;
-
-    border-radius: 8px;
-    border-width: 1px;
-    border-color: root.is_selected ? root.active_color : (touch.has-hover ? #363a4d : #252837);
-    background: root.is_selected ? root.active_bg : (touch.has-hover ? #252837 : #1c1f2b);
-    animate background { duration: 100ms; }
-
-    Text {
-        width: 100%;
-        height: 100%;
-        text: root.text;
-        font-size: root.font_size;
-        font-weight: 700;
-        color: root.is_selected ? root.active_color : (touch.has-hover ? #ffffff : #c4c6d2);
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            root.clicked();
-        }
-    }
-}
-
-component SettingHexInput inherits Rectangle {
-    in property <string> label: "VID 0x";
-    in-out property <string> value: "1A86";
-    callback changed(string);
-
-    height: 28px;
-    background: #141620;
-    border-radius: 8px;
-    border-width: 1px;
-    border-color: #272a38;
-
-    HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
-        spacing: 4px;
-        alignment: center;
-
-        Text {
-            text: root.label;
-            font-size: 10px;
-            font-weight: 700;
-            color: #8c90a2;
-            vertical-alignment: center;
-        }
-
-        TextInput {
-            text <=> root.value;
-            font-size: 11px;
-            font-weight: 700;
-            color: #7bd0c1;
-            vertical-alignment: center;
-            edited => {
-                root.changed(self.text);
-            }
-        }
-    }
-}
-
-component SettingSlider inherits Rectangle {
-    in property <int> min_val: 100;
-    in property <int> max_val: 3000;
-    in property <int> step: 50;
-    in-out property <int> value: 300;
-    callback changed(int);
-
-    height: 24px;
-    background: transparent;
-
-    track := Rectangle {
-        y: (parent.height - self.height) / 2;
-        height: 6px;
-        border-radius: 3px;
-        background: #202434;
-        border-width: 1px;
-        border-color: #2b3044;
-
-        // Active filled track
-        Rectangle {
-            x: 0px;
-            width: Math.max(0px, Math.min(parent.width, (parent.width - 16px) * (root.value - root.min_val) / (root.max_val - root.min_val) + 8px));
-            height: 100%;
-            border-radius: 3px;
-            background: #7bd0c1;
-        }
-
-        // Thumb knob
-        Rectangle {
-            x: Math.max(0px, Math.min(parent.width - 16px, (parent.width - 16px) * (root.value - root.min_val) / (root.max_val - root.min_val)));
-            y: (parent.height - self.height) / 2;
-            width: 16px;
-            height: 16px;
-            border-radius: 8px;
-            background: touch.has-hover ? #90dcd0 : #7bd0c1;
-            border-width: 2px;
-            border-color: #101218;
-            animate background { duration: 100ms; }
-        }
-    }
-
-    touch := TouchArea {
-        width: 100%;
-        height: 100%;
-        mouse-cursor: pointer;
-
-        pointer-event(event) => {
-            if event.kind == PointerEventKind.down || (event.kind == PointerEventKind.move && self.pressed) {
-                let ratio = (self.mouse-x - 8px) / (self.width - 16px);
-                let clamped_ratio = Math.max(0.0, Math.min(1.0, ratio));
-                let raw_val = root.min_val + clamped_ratio * (root.max_val - root.min_val);
-                let stepped = Math.round(raw_val / root.step) * root.step;
-                let final_val = Math.max(root.min_val, Math.min(root.max_val, Math.round(stepped)));
-                root.value = final_val;
-                root.changed(final_val);
-            }
-        }
-    }
-}
+import { ActivationView } from "views/activation_view.slint";
+import { MonitorView } from "views/monitor_view.slint";
+import { SettingsView } from "views/settings_view.slint";
 
 export component MainWindow inherits Window {
     title: "RustCooling";
@@ -221,24 +57,24 @@ export component MainWindow inherits Window {
     in property <string> tr_setting_debug: "Hardware & USB VID / PID";
     in property <string> tr_setting_reset_defaults: "Reset to Defaults";
     in property <string> tr_open_config_folder: "Program Files";
-    in property <string> tr_about_title: "RustCooling v1.0.0";
+    in property <string> tr_about_title: "RustCooling v1.0.1";
     in property <string> tr_about_desc: "GitHub: Qyzom/RustCooling";
 
     // Activation View State & Strings
     in-out property <bool> show_driver_card: false;
     in-out property <bool> is_activation_mode: false;
     in-out property <bool> is_driver_installed: false;
-    in property <string> tr_activation_title: "RustCooling - Активация";
-    in property <string> tr_activation_subtitle: "Быстрая настройка перед началом работы";
-    in property <string> tr_activation_driver_title: "Драйвер датчиков процессора";
-    in property <string> tr_activation_driver_desc: "Необходимо один раз предоставить права Администратора для установки микро-драйвера (LibreHardwareMonitor). Он считывает точную температуру прямо с кристалла процессора без сторонних программ и хранится рядом с файлами приложения.";
-    in property <string> tr_activation_driver_btn: "Предоставить права и установить";
-    in property <string> tr_activation_driver_installed: "✓ Драйвер установлен и активен (Ring 0)";
-    in property <string> tr_activation_continue_btn: "Продолжить работу";
-    in property <string> tr_setting_driver_title: "Драйвер датчиков (Ring 0)";
-    in property <string> tr_driver_status_active: "Активен (WinRing0x64)";
-    in property <string> tr_driver_status_missing: "Не активен / Требуются права";
-    in property <string> tr_driver_btn_install: "Установить / Обновить (UAC)";
+    in property <string> tr_activation_title: "RustCooling - Activation";
+    in property <string> tr_activation_subtitle: "Quick setup before getting started";
+    in property <string> tr_activation_driver_title: "CPU Sensor Driver";
+    in property <string> tr_activation_driver_desc: "";
+    in property <string> tr_activation_driver_btn: "";
+    in property <string> tr_activation_driver_installed: "";
+    in property <string> tr_activation_continue_btn: "Continue";
+    in property <string> tr_setting_driver_title: "Sensor Driver (Ring 0)";
+    in property <string> tr_driver_status_active: "Active";
+    in property <string> tr_driver_status_missing: "Inactive";
+    in property <string> tr_driver_btn_install: "Install";
 
     // Settings View State
     in-out property <bool> show_settings: false;
@@ -268,18 +104,6 @@ export component MainWindow inherits Window {
     callback finish_activation();
     callback change_language(string);
 
-    pure function temp_accent(temp: int) -> color {
-        if temp < 50 {
-            return #7bd0c1; // Mint Teal
-        } else if temp < 68 {
-            return #fde293; // Soft Amber
-        } else if temp < 80 {
-            return #ffb77c; // Coral Peach
-        } else {
-            return #ffb4ab; // Crimson Alert
-        }
-    }
-
     forward-focus: focus_scope;
 
     focus_scope := FocusScope {
@@ -300,7 +124,6 @@ export component MainWindow inherits Window {
         }
     }
 
-    // Outer container with rounded corners and subtle border
     Rectangle {
         width: 100%;
         height: 100%;
@@ -313,14 +136,13 @@ export component MainWindow inherits Window {
             padding: 0px;
             spacing: 0px;
 
-            // ==================== TITLE BAR ====================
+            // Title Bar
             Rectangle {
                 height: 44px;
                 background: #141620;
                 border-top-left-radius: 16px;
                 border-top-right-radius: 16px;
 
-                // Full title bar drag area spanning from left edge to close button
                 drag_touch := TouchArea {
                     x: 0px;
                     y: 0px;
@@ -343,7 +165,6 @@ export component MainWindow inherits Window {
                     padding-right: 14px;
                     alignment: space-between;
 
-                    // Brand Title Text
                     Text {
                         horizontal-stretch: 1;
                         text: root.is_activation_mode ? root.tr_activation_title : (root.show_settings ? (root.tr_app_title + " - " + root.tr_settings_title) : root.tr_app_title);
@@ -353,7 +174,6 @@ export component MainWindow inherits Window {
                         vertical-alignment: center;
                     }
 
-                    // Window Close Button ✕ (Symmetric 14px right margin, centered vertically)
                     close_touch := TouchArea {
                         width: 28px;
                         height: 28px;
@@ -389,1264 +209,93 @@ export component MainWindow inherits Window {
                 background: #222432;
             }
 
-            // ==================== CONTENT VIEWS WRAPPER ====================
             content_container := Rectangle {
                 clip: true;
 
-                // ==================== 0. ACTIVATION VIEW ====================
-                if root.is_activation_mode : VerticalLayout {
-                    width: 100%;
-                    height: 100%;
-                    padding-left: 14px;
-                    padding-right: 14px;
-                    padding-top: 6px;
-                    padding-bottom: 12px;
-                    spacing: 8px;
+                if root.is_activation_mode : ActivationView {
+                    setting_language: root.setting_language;
+                    is_driver_installed: root.is_driver_installed;
+                    tr_activation_subtitle: root.tr_activation_subtitle;
+                    tr_setting_language: root.tr_setting_language;
+                    tr_activation_driver_title: root.tr_activation_driver_title;
+                    tr_activation_driver_desc: root.tr_activation_driver_desc;
+                    tr_activation_driver_btn: root.tr_activation_driver_btn;
+                    tr_activation_driver_installed: root.tr_activation_driver_installed;
+                    tr_activation_continue_btn: root.tr_activation_continue_btn;
 
-                    // Scrollable Cards Area
-                    Flickable {
-                        vertical-stretch: 1;
-                        viewport-height: act_layout.preferred-height;
-
-                        act_layout := VerticalLayout {
-                            spacing: 8px;
-                            padding-top: 2px;
-                            padding-bottom: 4px;
-
-                            // Subtitle
-                            Text {
-                                text: root.tr_activation_subtitle;
-                                font-size: 10px;
-                                font-weight: 600;
-                                color: #8c90a2;
-                                horizontal-alignment: center;
-                            }
-
-                            // Card 1: Language Selection
-                            Rectangle {
-                                background: #171924;
-                                border-radius: 12px;
-                                border-width: 1px;
-                                border-color: #272a38;
-                                height: 60px;
-
-                                VerticalLayout {
-                                    padding-left: 12px;
-                                    padding-right: 12px;
-                                    padding-top: 8px;
-                                    padding-bottom: 8px;
-                                    spacing: 6px;
-
-                                    Text {
-                                        text: root.tr_setting_language;
-                                        font-size: 10px;
-                                        font-weight: 700;
-                                        color: #8c90a2;
-                                    }
-
-                                    HorizontalLayout {
-                                        spacing: 4px;
-                                        height: 26px;
-
-                                        SelectPill {
-                                            text: "RU";
-                                            is_selected: root.setting_language == "ru";
-                                            clicked => { root.change_language("ru"); }
-                                        }
-                                        SelectPill {
-                                            text: "EN";
-                                            is_selected: root.setting_language == "en";
-                                            clicked => { root.change_language("en"); }
-                                        }
-                                        SelectPill {
-                                            text: "DE";
-                                            is_selected: root.setting_language == "de";
-                                            clicked => { root.change_language("de"); }
-                                        }
-                                        SelectPill {
-                                            text: "FR";
-                                            is_selected: root.setting_language == "fr";
-                                            clicked => { root.change_language("fr"); }
-                                        }
-                                        SelectPill {
-                                            text: "ZH";
-                                            is_selected: root.setting_language == "zh";
-                                            clicked => { root.change_language("zh"); }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Card 2: Driver & Rights
-                            Rectangle {
-                                background: #171924;
-                                border-radius: 12px;
-                                border-width: 1px;
-                                border-color: #272a38;
-
-                                VerticalLayout {
-                                    padding-left: 12px;
-                                    padding-right: 12px;
-                                    padding-top: 10px;
-                                    padding-bottom: 10px;
-                                    spacing: 8px;
-
-                                    Text {
-                                        text: root.tr_activation_driver_title;
-                                        font-size: 11px;
-                                        font-weight: 700;
-                                        color: #e2e4ed;
-                                    }
-
-                                    Text {
-                                        text: root.tr_activation_driver_desc;
-                                        font-size: 10px;
-                                        font-weight: 500;
-                                        color: #8c90a2;
-                                        wrap: word-wrap;
-                                    }
-
-                                    if !root.is_driver_installed : AppButton {
-                                        height: 32px;
-                                        text: root.tr_activation_driver_btn;
-                                        font_size: 10px;
-                                        bg: #1e3a34;
-                                        hover_bg: #284f47;
-                                        text_color: #7bd0c1;
-                                        clicked => {
-                                            root.request_install_driver();
-                                        }
-                                    }
-
-                                    if root.is_driver_installed : Rectangle {
-                                        height: 32px;
-                                        background: #162c26;
-                                        border-radius: 8px;
-                                        border-width: 1px;
-                                        border-color: #235548;
-
-                                        Text {
-                                            width: 100%;
-                                            height: 100%;
-                                            text: root.tr_activation_driver_installed;
-                                            font-size: 10px;
-                                            font-weight: 700;
-                                            color: #7bd0c1;
-                                            horizontal-alignment: center;
-                                            vertical-alignment: center;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Bottom Continue Button
-                    AppButton {
-                        height: 36px;
-                        text: root.is_driver_installed ? root.tr_activation_continue_btn : (root.tr_activation_continue_btn + " (Sensors fallback)");
-                        enabled: true;
-                        bg: root.is_driver_installed ? #7bd0c1 : #181a24;
-                        hover_bg: root.is_driver_installed ? #90dcd0 : #2e3346;
-                        text_color: root.is_driver_installed ? #101218 : #e2e4ed;
-                        font_size: 11px;
-                        clicked => {
-                            root.finish_activation();
-                        }
-                    }
+                    change_language(lang) => { root.change_language(lang); }
+                    request_install_driver => { root.request_install_driver(); }
+                    finish_activation => { root.finish_activation(); }
                 }
 
-                // ==================== 1. MONITOR VIEW ====================
-                if !root.is_activation_mode && !root.show_settings : VerticalLayout {
-                    width: 100%;
-                    height: 100%;
-                    padding-left: 14px;
-                    padding-right: 14px;
-                    padding-top: 10px;
-                    padding-bottom: 12px;
-                    spacing: 8px;
+                if !root.is_activation_mode && !root.show_settings : MonitorView {
+                    cpu_temp: root.cpu_temp;
+                    cpu_load: root.cpu_load;
+                    is_connected: root.is_connected;
+                    broadcast_label: root.broadcast_label;
+                    broadcast_value: root.broadcast_value;
+                    device_vid_pid_text: root.device_vid_pid_text;
+                    setting_interval_ms: root.setting_interval_ms;
+                    setting_animation_enabled: root.setting_animation_enabled;
+                    tr_status_connected: root.tr_status_connected;
+                    tr_status_searching: root.tr_status_searching;
+                    tr_display_card_title: root.tr_display_card_title;
+                    tr_setting_animation: root.tr_setting_animation;
+                    tr_chip_temp: root.tr_chip_temp;
+                    tr_chip_load: root.tr_chip_load;
+                    tr_btn_settings: root.tr_btn_settings;
 
-                    // Device Hardware Status Bar (Unified)
-                    Rectangle {
-                        height: 40px;
-                        background: #171924;
-                        border-radius: 12px;
-                        border-width: 1px;
-                        border-color: #272a38;
-
-                        HorizontalLayout {
-                            padding-left: 14px;
-                            padding-right: 14px;
-
-                            VerticalLayout {
-                                alignment: center;
-                                spacing: 2px;
-
-                                Text {
-                                    text: root.device_vid_pid_text;
-                                    font-size: 11px;
-                                    font-weight: 700;
-                                    color: #d4d6e2;
-                                }
-
-                                Text {
-                                    text: root.is_connected ? ("● " + root.tr_status_connected) : ("○ " + root.tr_status_searching);
-                                    font-size: 9px;
-                                    font-weight: 700;
-                                    color: root.is_connected ? #7bd0c1 : #ffb4ab;
-                                }
-                            }
-                        }
-                    }
-
-                    // Main Pump Display Card
-                    Rectangle {
-                        background: #151722;
-                        border-radius: 12px;
-                        border-width: 1px;
-                        border-color: #272a38;
-
-                        VerticalLayout {
-                            padding-left: 14px;
-                            padding-right: 14px;
-                            padding-top: 10px;
-                            padding-bottom: 10px;
-                            spacing: 6px;
-
-                            // Card Header Row: Title on left, Refresh Rate in ms & Animation on right
-                            HorizontalLayout {
-                                alignment: space-between;
-                                height: 24px;
-
-                                Text {
-                                    text: root.tr_display_card_title;
-                                    font-size: 10px;
-                                    font-weight: 800;
-                                    color: #8c90a2;
-                                    vertical-alignment: center;
-                                }
-
-                                // Refresh rate in ms & Animation pill
-                                Rectangle {
-                                    height: 22px;
-                                    y: (parent.height - self.height) / 2;
-                                    border-radius: 11px;
-                                    background: #202434;
-                                    border-width: 1px;
-                                    border-color: #2b3044;
-
-                                    HorizontalLayout {
-                                        padding-left: 10px;
-                                        padding-right: 10px;
-                                        spacing: 6px;
-                                        alignment: center;
-
-                                        // Animated dot
-                                        Rectangle {
-                                            width: 5px;
-                                            height: 5px;
-                                            y: (parent.height - self.height) / 2;
-                                            border-radius: 2.5px;
-                                            background: #7bd0c1;
-                                        }
-
-                                        Text {
-                                            text: root.setting_animation_enabled ? ("\{root.setting_interval_ms} ms · " + root.tr_setting_animation) : ("\{root.setting_interval_ms} ms");
-                                            font-size: 9px;
-                                            font-weight: 700;
-                                            color: #a8c7fa;
-                                            vertical-alignment: center;
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Big Display Value & Dynamic Broadcast Subtitle
-                            VerticalLayout {
-                                alignment: center;
-                                spacing: 2px;
-
-                                Text {
-                                    text: root.broadcast_value;
-                                    font-size: 42px;
-                                    font-weight: 800;
-                                    color: root.temp_accent(root.cpu_temp);
-                                    horizontal-alignment: center;
-                                }
-
-                                Text {
-                                    text: root.broadcast_label;
-                                    font-size: 11px;
-                                    font-weight: 600;
-                                    color: #9b9fae;
-                                    horizontal-alignment: center;
-                                }
-                            }
-
-                            // Metrics Summary Columns: Temperature & Load
-                            HorizontalLayout {
-                                spacing: 8px;
-                                height: 44px;
-
-                                // 1. Temperature Box (Left)
-                                Rectangle {
-                                    width: (parent.width - 8px) / 2;
-                                    background: #1c1f2d;
-                                    border-radius: 10px;
-                                    border-width: 1px;
-                                    border-color: #252837;
-
-                                    VerticalLayout {
-                                        alignment: center;
-                                        spacing: 2px;
-
-                                        Text {
-                                            text: root.tr_chip_temp;
-                                            font-size: 9px;
-                                            font-weight: 600;
-                                            color: #8c909e;
-                                            horizontal-alignment: center;
-                                        }
-                                        Text {
-                                            text: root.cpu_temp > 0 ? "\{root.cpu_temp} °C" : "—";
-                                            font-size: 13px;
-                                            font-weight: 800;
-                                            color: root.temp_accent(root.cpu_temp);
-                                            horizontal-alignment: center;
-                                        }
-                                    }
-                                }
-
-                                // 2. Load Box (Right)
-                                Rectangle {
-                                    width: (parent.width - 8px) / 2;
-                                    background: #1c1f2d;
-                                    border-radius: 10px;
-                                    border-width: 1px;
-                                    border-color: #252837;
-
-                                    VerticalLayout {
-                                        alignment: center;
-                                        spacing: 2px;
-
-                                        Text {
-                                            text: root.tr_chip_load;
-                                            font-size: 9px;
-                                            font-weight: 600;
-                                            color: #8c909e;
-                                            horizontal-alignment: center;
-                                        }
-                                        Text {
-                                            text: root.cpu_load >= 0 ? "\{root.cpu_load} %" : "—";
-                                            font-size: 13px;
-                                            font-weight: 800;
-                                            color: #a8c7fa;
-                                            horizontal-alignment: center;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Bottom Row: [ Settings ] with symmetric bottom padding
-                    AppButton {
-                        height: 38px;
-                        text: root.tr_btn_settings;
-                        clicked => {
-                            root.open_settings();
-                        }
-                    }
+                    open_settings => { root.open_settings(); }
                 }
 
-                // ==================== 2. SETTINGS VIEW (SCROLLABLE) ====================
-                if !root.is_activation_mode && root.show_settings : VerticalLayout {
-                    width: 100%;
-                    height: 100%;
-                    padding-left: 0px;
-                    padding-right: 0px;
-                    padding-top: 6px;
-                    padding-bottom: 12px;
-                    spacing: 8px;
-
-                    // Scrollable Area containing all Setting Cards (No scrollbar, symmetric 14px margins)
-                    Flickable {
-                        vertical-stretch: 1;
-                        viewport-y <=> root.settings_viewport_y;
-                        viewport-height: settings_layout.preferred-height;
-
-                        settings_layout := VerticalLayout {
-                            padding-left: 14px;
-                            padding-right: 14px;
-                            padding-top: 2px;
-                            padding-bottom: 6px;
-                            spacing: 8px;
-
-                            // Card 1: Display Mode (Temperature, Frequency, Load) in 1 row
-                            Rectangle {
-                                background: #171924;
-                                border-radius: 12px;
-                                border-width: 1px;
-                                border-color: #272a38;
-                                height: 60px;
-
-                                VerticalLayout {
-                                    padding-left: 12px;
-                                    padding-right: 12px;
-                                    padding-top: 8px;
-                                    padding-bottom: 8px;
-                                    spacing: 6px;
-
-                                    Text {
-                                        text: root.tr_setting_display_mode;
-                                        font-size: 10px;
-                                        font-weight: 700;
-                                        color: #d4d6e2;
-                                    }
-
-                                    HorizontalLayout {
-                                        spacing: 6px;
-                                        height: 26px;
-
-                                        SelectPill {
-                                            text: root.tr_mode_temp;
-                                            is_selected: root.setting_display_mode == "temp";
-                                            active_color: #7bd0c1;
-                                            active_bg: #1b3d35;
-                                            clicked => {
-                                                root.setting_display_mode = "temp";
-                                                root.save_settings(
-                                                    "temp",
-                                                    root.setting_autostart,
-                                                    root.setting_interval_ms,
-                                                    root.setting_language,
-                                                    root.setting_animation_enabled,
-                                                    root.setting_temp_source,
-                                                    root.setting_vid_hex,
-                                                    root.setting_pid_hex,
-                                                    root.setting_temp_smoothing
-                                                );
-                                            }
-                                        }
-                                        SelectPill {
-                                            text: root.tr_mode_load;
-                                            is_selected: root.setting_display_mode == "load";
-                                            active_color: #a8c7fa;
-                                            active_bg: #192d47;
-                                            clicked => {
-                                                root.setting_display_mode = "load";
-                                                root.save_settings(
-                                                    "load",
-                                                    root.setting_autostart,
-                                                    root.setting_interval_ms,
-                                                    root.setting_language,
-                                                    root.setting_animation_enabled,
-                                                    root.setting_temp_source,
-                                                    root.setting_vid_hex,
-                                                    root.setting_pid_hex,
-                                                    root.setting_temp_smoothing
-                                                );
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Card 2: Polling Interval Slider (100 to 3000 ms)
-                            Rectangle {
-                                background: #171924;
-                                border-radius: 12px;
-                                border-width: 1px;
-                                border-color: #272a38;
-                                height: 60px;
-
-                                VerticalLayout {
-                                    padding-left: 12px;
-                                    padding-right: 12px;
-                                    padding-top: 8px;
-                                    padding-bottom: 8px;
-                                    spacing: 6px;
-
-                                    HorizontalLayout {
-                                        alignment: space-between;
-
-                                        Text {
-                                            text: root.tr_setting_interval;
-                                            font-size: 10px;
-                                            font-weight: 700;
-                                            color: #d4d6e2;
-                                            vertical-alignment: center;
-                                        }
-
-                                        Text {
-                                            text: "\{root.setting_interval_ms} ms";
-                                            font-size: 11px;
-                                            font-weight: 800;
-                                            color: #7bd0c1;
-                                            vertical-alignment: center;
-                                        }
-                                    }
-
-                                    SettingSlider {
-                                        min_val: 100;
-                                        max_val: 3000;
-                                        step: 50;
-                                        value <=> root.setting_interval_ms;
-                                        changed(val) => {
-                                            root.setting_interval_ms = val;
-                                            root.save_settings(
-                                                root.setting_display_mode,
-                                                root.setting_autostart,
-                                                val,
-                                                root.setting_language,
-                                                root.setting_animation_enabled,
-                                                root.setting_temp_source,
-                                                root.setting_vid_hex,
-                                                root.setting_pid_hex,
-                                                root.setting_temp_smoothing
-                                            );
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Card: Temperature Smoothing & Deadband Filter (0 to 5 °C)
-                            Rectangle {
-                                background: #171924;
-                                border-radius: 12px;
-                                border-width: 1px;
-                                border-color: #272a38;
-                                height: 60px;
-
-                                VerticalLayout {
-                                    padding-left: 12px;
-                                    padding-right: 12px;
-                                    padding-top: 8px;
-                                    padding-bottom: 8px;
-                                    spacing: 6px;
-
-                                    HorizontalLayout {
-                                        alignment: space-between;
-
-                                        Text {
-                                            text: root.tr_setting_temp_smoothing;
-                                            font-size: 10px;
-                                            font-weight: 700;
-                                            color: #d4d6e2;
-                                            vertical-alignment: center;
-                                        }
-
-                                        Text {
-                                            text: root.setting_temp_smoothing == 0 ? root.tr_smoothing_off : ((root.setting_temp_smoothing * 20) + " %");
-                                            font-size: 11px;
-                                            font-weight: 800;
-                                            color: #7bd0c1;
-                                            vertical-alignment: center;
-                                        }
-                                    }
-
-                                    SettingSlider {
-                                        min_val: 0;
-                                        max_val: 5;
-                                        step: 1;
-                                        value <=> root.setting_temp_smoothing;
-                                        changed(val) => {
-                                            root.setting_temp_smoothing = val;
-                                            root.save_settings(
-                                                root.setting_display_mode,
-                                                root.setting_autostart,
-                                                root.setting_interval_ms,
-                                                root.setting_language,
-                                                root.setting_animation_enabled,
-                                                root.setting_temp_source,
-                                                root.setting_vid_hex,
-                                                root.setting_pid_hex,
-                                                val
-                                            );
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Card 3: CPU Temperature Source (Package, Core 0, Average, Max Core)
-                            Rectangle {
-                                background: #171924;
-                                border-radius: 12px;
-                                border-width: 1px;
-                                border-color: #272a38;
-                                height: 86px;
-
-                                VerticalLayout {
-                                    padding-left: 12px;
-                                    padding-right: 12px;
-                                    padding-top: 8px;
-                                    padding-bottom: 8px;
-                                    spacing: 6px;
-
-                                    Text {
-                                        text: root.tr_setting_temp_source;
-                                        font-size: 10px;
-                                        font-weight: 700;
-                                        color: #d4d6e2;
-                                    }
-
-                                    HorizontalLayout {
-                                        spacing: 6px;
-                                        height: 24px;
-
-                                        SelectPill {
-                                            text: root.tr_temp_src_package;
-                                            is_selected: root.setting_temp_source == "package";
-                                            active_color: #7bd0c1;
-                                            active_bg: #1b3d35;
-                                            clicked => {
-                                                root.setting_temp_source = "package";
-                                                root.save_settings(
-                                                    root.setting_display_mode,
-                                                    root.setting_autostart,
-                                                    root.setting_interval_ms,
-                                                    root.setting_language,
-                                                    root.setting_animation_enabled,
-                                                    "package",
-                                                    root.setting_vid_hex,
-                                                    root.setting_pid_hex,
-                                                    root.setting_temp_smoothing
-                                                );
-                                            }
-                                        }
-                                        SelectPill {
-                                            text: root.tr_temp_src_core0;
-                                            is_selected: root.setting_temp_source == "core0";
-                                            active_color: #7bd0c1;
-                                            active_bg: #1b3d35;
-                                            clicked => {
-                                                root.setting_temp_source = "core0";
-                                                root.save_settings(
-                                                    root.setting_display_mode,
-                                                    root.setting_autostart,
-                                                    root.setting_interval_ms,
-                                                    root.setting_language,
-                                                    root.setting_animation_enabled,
-                                                    "core0",
-                                                    root.setting_vid_hex,
-                                                    root.setting_pid_hex,
-                                                    root.setting_temp_smoothing
-                                                );
-                                            }
-                                        }
-                                    }
-
-                                    HorizontalLayout {
-                                        spacing: 6px;
-                                        height: 24px;
-
-                                        SelectPill {
-                                            text: root.tr_temp_src_avg;
-                                            is_selected: root.setting_temp_source == "avg";
-                                            active_color: #7bd0c1;
-                                            active_bg: #1b3d35;
-                                            clicked => {
-                                                root.setting_temp_source = "avg";
-                                                root.save_settings(
-                                                    root.setting_display_mode,
-                                                    root.setting_autostart,
-                                                    root.setting_interval_ms,
-                                                    root.setting_language,
-                                                    root.setting_animation_enabled,
-                                                    "avg",
-                                                    root.setting_vid_hex,
-                                                    root.setting_pid_hex,
-                                                    root.setting_temp_smoothing
-                                                );
-                                            }
-                                        }
-                                        SelectPill {
-                                            text: root.tr_temp_src_max;
-                                            is_selected: root.setting_temp_source == "max";
-                                            active_color: #7bd0c1;
-                                            active_bg: #1b3d35;
-                                            clicked => {
-                                                root.setting_temp_source = "max";
-                                                root.save_settings(
-                                                    root.setting_display_mode,
-                                                    root.setting_autostart,
-                                                    root.setting_interval_ms,
-                                                    root.setting_language,
-                                                    root.setting_animation_enabled,
-                                                    "max",
-                                                    root.setting_vid_hex,
-                                                    root.setting_pid_hex,
-                                                    root.setting_temp_smoothing
-                                                );
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Card 4: Animation (Disabled / Enabled)
-                            Rectangle {
-                                background: #171924;
-                                border-radius: 12px;
-                                border-width: 1px;
-                                border-color: #272a38;
-                                height: 60px;
-
-                                VerticalLayout {
-                                    padding-left: 12px;
-                                    padding-right: 12px;
-                                    padding-top: 8px;
-                                    padding-bottom: 8px;
-                                    spacing: 6px;
-
-                                    Text {
-                                        text: root.tr_setting_animation;
-                                        font-size: 10px;
-                                        font-weight: 700;
-                                        color: #d4d6e2;
-                                    }
-
-                                    HorizontalLayout {
-                                        spacing: 6px;
-                                        height: 26px;
-
-                                        SelectPill {
-                                            text: root.tr_anim_disabled;
-                                            is_selected: !root.setting_animation_enabled;
-                                            active_color: #7bd0c1;
-                                            active_bg: #1b3d35;
-                                            clicked => {
-                                                root.setting_animation_enabled = false;
-                                                root.save_settings(
-                                                    root.setting_display_mode,
-                                                    root.setting_autostart,
-                                                    root.setting_interval_ms,
-                                                    root.setting_language,
-                                                    false,
-                                                    root.setting_temp_source,
-                                                    root.setting_vid_hex,
-                                                    root.setting_pid_hex,
-                                                    root.setting_temp_smoothing
-                                                );
-                                            }
-                                        }
-                                        SelectPill {
-                                            text: root.tr_anim_enabled;
-                                            is_selected: root.setting_animation_enabled;
-                                            active_color: #7bd0c1;
-                                            active_bg: #1b3d35;
-                                            clicked => {
-                                                root.setting_animation_enabled = true;
-                                                root.save_settings(
-                                                    root.setting_display_mode,
-                                                    root.setting_autostart,
-                                                    root.setting_interval_ms,
-                                                    root.setting_language,
-                                                    true,
-                                                    root.setting_temp_source,
-                                                    root.setting_vid_hex,
-                                                    root.setting_pid_hex,
-                                                    root.setting_temp_smoothing
-                                                );
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Card 5: Language Selection
-                            Rectangle {
-                                background: #171924;
-                                border-radius: 12px;
-                                border-width: 1px;
-                                border-color: #272a38;
-                                height: 86px;
-
-                                VerticalLayout {
-                                    padding-left: 12px;
-                                    padding-right: 12px;
-                                    padding-top: 8px;
-                                    padding-bottom: 8px;
-                                    spacing: 6px;
-
-                                    Text {
-                                        text: root.tr_setting_language;
-                                        font-size: 10px;
-                                        font-weight: 700;
-                                        color: #d4d6e2;
-                                    }
-
-                                    HorizontalLayout {
-                                        spacing: 6px;
-                                        height: 24px;
-
-                                        SelectPill {
-                                            text: "English";
-                                            is_selected: root.setting_language == "en";
-                                            active_color: #7bd0c1;
-                                            active_bg: #1b3d35;
-                                            clicked => {
-                                                root.setting_language = "en";
-                                                root.save_settings(
-                                                    root.setting_display_mode,
-                                                    root.setting_autostart,
-                                                    root.setting_interval_ms,
-                                                    "en",
-                                                    root.setting_animation_enabled,
-                                                    root.setting_temp_source,
-                                                    root.setting_vid_hex,
-                                                    root.setting_pid_hex,
-                                                    root.setting_temp_smoothing
-                                                );
-                                            }
-                                        }
-                                        SelectPill {
-                                            text: "Русский";
-                                            is_selected: root.setting_language == "ru";
-                                            active_color: #7bd0c1;
-                                            active_bg: #1b3d35;
-                                            clicked => {
-                                                root.setting_language = "ru";
-                                                root.save_settings(
-                                                    root.setting_display_mode,
-                                                    root.setting_autostart,
-                                                    root.setting_interval_ms,
-                                                    "ru",
-                                                    root.setting_animation_enabled,
-                                                    root.setting_temp_source,
-                                                    root.setting_vid_hex,
-                                                    root.setting_pid_hex,
-                                                    root.setting_temp_smoothing
-                                                );
-                                            }
-                                        }
-                                        SelectPill {
-                                            text: "中文";
-                                            is_selected: root.setting_language == "zh";
-                                            active_color: #7bd0c1;
-                                            active_bg: #1b3d35;
-                                            clicked => {
-                                                root.setting_language = "zh";
-                                                root.save_settings(
-                                                    root.setting_display_mode,
-                                                    root.setting_autostart,
-                                                    root.setting_interval_ms,
-                                                    "zh",
-                                                    root.setting_animation_enabled,
-                                                    root.setting_temp_source,
-                                                    root.setting_vid_hex,
-                                                    root.setting_pid_hex,
-                                                    root.setting_temp_smoothing
-                                                );
-                                            }
-                                        }
-                                    }
-
-                                    HorizontalLayout {
-                                        spacing: 6px;
-                                        height: 24px;
-
-                                        SelectPill {
-                                            text: "Deutsch";
-                                            is_selected: root.setting_language == "de";
-                                            active_color: #7bd0c1;
-                                            active_bg: #1b3d35;
-                                            clicked => {
-                                                root.setting_language = "de";
-                                                root.save_settings(
-                                                    root.setting_display_mode,
-                                                    root.setting_autostart,
-                                                    root.setting_interval_ms,
-                                                    "de",
-                                                    root.setting_animation_enabled,
-                                                    root.setting_temp_source,
-                                                    root.setting_vid_hex,
-                                                    root.setting_pid_hex,
-                                                    root.setting_temp_smoothing
-                                                );
-                                            }
-                                        }
-                                        SelectPill {
-                                            text: "Français";
-                                            is_selected: root.setting_language == "fr";
-                                            active_color: #7bd0c1;
-                                            active_bg: #1b3d35;
-                                            clicked => {
-                                                root.setting_language = "fr";
-                                                root.save_settings(
-                                                    root.setting_display_mode,
-                                                    root.setting_autostart,
-                                                    root.setting_interval_ms,
-                                                    "fr",
-                                                    root.setting_animation_enabled,
-                                                    root.setting_temp_source,
-                                                    root.setting_vid_hex,
-                                                    root.setting_pid_hex,
-                                                    root.setting_temp_smoothing
-                                                );
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Card 6: Autostart with System (Off / On)
-                            Rectangle {
-                                background: #171924;
-                                border-radius: 12px;
-                                border-width: 1px;
-                                border-color: #272a38;
-                                height: 60px;
-
-                                VerticalLayout {
-                                    padding-left: 12px;
-                                    padding-right: 12px;
-                                    padding-top: 8px;
-                                    padding-bottom: 8px;
-                                    spacing: 6px;
-
-                                    Text {
-                                        text: root.tr_setting_autostart;
-                                        font-size: 10px;
-                                        font-weight: 700;
-                                        color: #d4d6e2;
-                                    }
-
-                                    HorizontalLayout {
-                                        spacing: 6px;
-                                        height: 26px;
-
-                                        SelectPill {
-                                            text: root.tr_autostart_off;
-                                            is_selected: !root.setting_autostart;
-                                            active_color: #7bd0c1;
-                                            active_bg: #1b3d35;
-                                            clicked => {
-                                                root.setting_autostart = false;
-                                                root.save_settings(
-                                                    root.setting_display_mode,
-                                                    false,
-                                                    root.setting_interval_ms,
-                                                    root.setting_language,
-                                                    root.setting_animation_enabled,
-                                                    root.setting_temp_source,
-                                                    root.setting_vid_hex,
-                                                    root.setting_pid_hex,
-                                                    root.setting_temp_smoothing
-                                                );
-                                            }
-                                        }
-                                        SelectPill {
-                                            text: root.tr_autostart_on;
-                                            is_selected: root.setting_autostart;
-                                            active_color: #7bd0c1;
-                                            active_bg: #1b3d35;
-                                            clicked => {
-                                                root.setting_autostart = true;
-                                                root.save_settings(
-                                                    root.setting_display_mode,
-                                                    true,
-                                                    root.setting_interval_ms,
-                                                    root.setting_language,
-                                                    root.setting_animation_enabled,
-                                                    root.setting_temp_source,
-                                                    root.setting_vid_hex,
-                                                    root.setting_pid_hex,
-                                                    root.setting_temp_smoothing
-                                                );
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Card 6: Hardware & USB VID / PID Debug Section
-                            Rectangle {
-                                background: #171924;
-                                border-radius: 12px;
-                                border-width: 1px;
-                                border-color: #272a38;
-                                height: 66px;
-
-                                VerticalLayout {
-                                    padding-left: 12px;
-                                    padding-right: 12px;
-                                    padding-top: 8px;
-                                    padding-bottom: 8px;
-                                    spacing: 6px;
-
-                                    Text {
-                                        text: root.tr_setting_debug;
-                                        font-size: 10px;
-                                        font-weight: 700;
-                                        color: #d4d6e2;
-                                    }
-
-                                    HorizontalLayout {
-                                        spacing: 8px;
-
-                                        SettingHexInput {
-                                            label: "VID 0x";
-                                            value <=> root.setting_vid_hex;
-                                            changed(val) => {
-                                                root.setting_vid_hex = val;
-                                                root.save_settings(
-                                                    root.setting_display_mode,
-                                                    root.setting_autostart,
-                                                    root.setting_interval_ms,
-                                                    root.setting_language,
-                                                    root.setting_animation_enabled,
-                                                    root.setting_temp_source,
-                                                    val,
-                                                    root.setting_pid_hex,
-                                                    root.setting_temp_smoothing
-                                                );
-                                            }
-                                        }
-
-                                        SettingHexInput {
-                                            label: "PID 0x";
-                                            value <=> root.setting_pid_hex;
-                                            changed(val) => {
-                                                root.setting_pid_hex = val;
-                                                root.save_settings(
-                                                    root.setting_display_mode,
-                                                    root.setting_autostart,
-                                                    root.setting_interval_ms,
-                                                    root.setting_language,
-                                                    root.setting_animation_enabled,
-                                                    root.setting_temp_source,
-                                                    root.setting_vid_hex,
-                                                    val,
-                                                    root.setting_temp_smoothing
-                                                );
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Card: Sensor Driver (Ring 0) - only shown on Windows
-                            if root.show_driver_card : Rectangle {
-                                background: #171924;
-                                border-radius: 12px;
-                                border-width: 1px;
-                                border-color: #272a38;
-                                height: 60px;
-
-                                VerticalLayout {
-                                    padding-left: 12px;
-                                    padding-right: 12px;
-                                    padding-top: 8px;
-                                    padding-bottom: 8px;
-                                    spacing: 6px;
-
-                                    Text {
-                                        text: root.tr_setting_driver_title;
-                                        font-size: 10px;
-                                        font-weight: 700;
-                                        color: #d4d6e2;
-                                    }
-
-                                    HorizontalLayout {
-                                        alignment: space-between;
-                                        height: 26px;
-
-                                        HorizontalLayout {
-                                            spacing: 6px;
-                                            alignment: start;
-
-                                            Rectangle {
-                                                width: 6px;
-                                                height: 6px;
-                                                y: (parent.height - self.height) / 2;
-                                                border-radius: 3px;
-                                                background: root.is_driver_installed ? #7bd0c1 : #ffb4ab;
-                                            }
-
-                                            Text {
-                                                text: root.is_driver_installed ? root.tr_driver_status_active : root.tr_driver_status_missing;
-                                                font-size: 9px;
-                                                font-weight: 700;
-                                                color: root.is_driver_installed ? #7bd0c1 : #ffb4ab;
-                                                vertical-alignment: center;
-                                            }
-                                        }
-
-                                        AppButton {
-                                            width: 90px;
-                                            height: 26px;
-                                            text: root.tr_driver_btn_install;
-                                            font_size: 10px;
-                                            bg: #1e3a34;
-                                            hover_bg: #284f47;
-                                            text_color: #7bd0c1;
-                                            clicked => {
-                                                root.request_install_driver();
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Card 7: Reset to Defaults Button
-                            Rectangle {
-                                background: #171924;
-                                border-radius: 12px;
-                                border-width: 1px;
-                                border-color: #272a38;
-                                height: 42px;
-
-                                touch_reset := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => {
-                                        root.reset_to_defaults();
-                                    }
-
-                                    HorizontalLayout {
-                                        padding-left: 12px;
-                                        padding-right: 12px;
-                                        alignment: space-between;
-
-                                        Text {
-                                            text: root.tr_setting_reset_defaults;
-                                            font-size: 10px;
-                                            font-weight: 700;
-                                            color: touch_reset.has-hover ? #ffb4ab : #d4d6e2;
-                                            vertical-alignment: center;
-                                            animate color { duration: 100ms; }
-                                        }
-
-                                        Text {
-                                            text: "↗";
-                                            font-size: 13px;
-                                            font-weight: 800;
-                                            color: touch_reset.has-hover ? #ffb4ab : #8c90a2;
-                                            vertical-alignment: center;
-                                            animate color { duration: 100ms; }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Card 8: Flat Button to Open Config Directory (No emoji)
-                            Rectangle {
-                                background: #171924;
-                                border-radius: 12px;
-                                border-width: 1px;
-                                border-color: #272a38;
-                                height: 42px;
-
-                                touch_cfg := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => {
-                                        root.open_config_folder();
-                                    }
-
-                                    HorizontalLayout {
-                                        padding-left: 12px;
-                                        padding-right: 12px;
-                                        alignment: space-between;
-
-                                        Text {
-                                            text: root.tr_open_config_folder;
-                                            font-size: 10px;
-                                            font-weight: 700;
-                                            color: touch_cfg.has-hover ? #ffffff : #d4d6e2;
-                                            vertical-alignment: center;
-                                            animate color { duration: 100ms; }
-                                        }
-
-                                        Text {
-                                            text: "↗";
-                                            font-size: 13px;
-                                            font-weight: 700;
-                                            color: touch_cfg.has-hover ? #ffffff : #7bd0c1;
-                                            vertical-alignment: center;
-                                            animate color { duration: 100ms; }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Card 9: About & GitHub Link
-                            Rectangle {
-                                background: #171924;
-                                border-radius: 12px;
-                                border-width: 1px;
-                                border-color: #272a38;
-                                height: 50px;
-
-                                touch_about := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => {
-                                        root.open_url("https://github.com/Qyzom/RustCooling");
-                                    }
-
-                                    HorizontalLayout {
-                                        padding-left: 12px;
-                                        padding-right: 12px;
-                                        alignment: space-between;
-
-                                        VerticalLayout {
-                                            alignment: center;
-                                            spacing: 2px;
-
-                                            Text {
-                                                text: root.tr_about_title;
-                                                font-size: 10px;
-                                                font-weight: 700;
-                                                color: #e2e4ed;
-                                            }
-
-                                            Text {
-                                                text: root.tr_about_desc;
-                                                font-size: 9px;
-                                                font-weight: 600;
-                                                color: touch_about.has-hover ? #90dcd0 : #7bd0c1;
-                                                animate color { duration: 100ms; }
-                                            }
-                                        }
-
-                                        // External link arrow icon ↗
-                                        Text {
-                                            text: "↗";
-                                            font-size: 13px;
-                                            font-weight: 800;
-                                            color: touch_about.has-hover ? #ffffff : #7bd0c1;
-                                            vertical-alignment: center;
-                                            animate color { duration: 100ms; }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Fixed Bottom [ ← Back ] Button with symmetric 14px lateral padding
-                    HorizontalLayout {
-                        height: 40px;
-                        padding-left: 14px;
-                        padding-right: 14px;
-
-                        AppButton {
-                            text: root.tr_btn_back;
-                            clicked => {
-                                root.save_settings(
-                                    root.setting_display_mode,
-                                    root.setting_autostart,
-                                    root.setting_interval_ms,
-                                    root.setting_language,
-                                    root.setting_animation_enabled,
-                                    root.setting_temp_source,
-                                    root.setting_vid_hex,
-                                    root.setting_pid_hex,
-                                    root.setting_temp_smoothing
-                                );
-                                root.close_settings();
-                            }
-                        }
-                    }
+                if !root.is_activation_mode && root.show_settings : SettingsView {
+                    settings_viewport_y <=> root.settings_viewport_y;
+                    setting_display_mode <=> root.setting_display_mode;
+                    setting_autostart <=> root.setting_autostart;
+                    setting_interval_ms <=> root.setting_interval_ms;
+                    setting_animation_enabled <=> root.setting_animation_enabled;
+                    setting_language <=> root.setting_language;
+                    setting_temp_source <=> root.setting_temp_source;
+                    setting_temp_smoothing <=> root.setting_temp_smoothing;
+                    setting_vid_hex <=> root.setting_vid_hex;
+                    setting_pid_hex <=> root.setting_pid_hex;
+                    show_driver_card: root.show_driver_card;
+                    is_driver_installed: root.is_driver_installed;
+                    tr_setting_display_mode: root.tr_setting_display_mode;
+                    tr_mode_temp: root.tr_mode_temp;
+                    tr_mode_load: root.tr_mode_load;
+                    tr_setting_interval: root.tr_setting_interval;
+                    tr_setting_temp_smoothing: root.tr_setting_temp_smoothing;
+                    tr_smoothing_off: root.tr_smoothing_off;
+                    tr_setting_temp_source: root.tr_setting_temp_source;
+                    tr_temp_src_package: root.tr_temp_src_package;
+                    tr_temp_src_core0: root.tr_temp_src_core0;
+                    tr_temp_src_avg: root.tr_temp_src_avg;
+                    tr_temp_src_max: root.tr_temp_src_max;
+                    tr_setting_animation: root.tr_setting_animation;
+                    tr_anim_disabled: root.tr_anim_disabled;
+                    tr_anim_enabled: root.tr_anim_enabled;
+                    tr_setting_language: root.tr_setting_language;
+                    tr_setting_autostart: root.tr_setting_autostart;
+                    tr_autostart_off: root.tr_autostart_off;
+                    tr_autostart_on: root.tr_autostart_on;
+                    tr_setting_debug: root.tr_setting_debug;
+                    tr_setting_driver_title: root.tr_setting_driver_title;
+                    tr_driver_status_active: root.tr_driver_status_active;
+                    tr_driver_status_missing: root.tr_driver_status_missing;
+                    tr_driver_btn_install: root.tr_driver_btn_install;
+                    tr_setting_reset_defaults: root.tr_setting_reset_defaults;
+                    tr_open_config_folder: root.tr_open_config_folder;
+                    tr_about_title: root.tr_about_title;
+                    tr_about_desc: root.tr_about_desc;
+                    tr_btn_back: root.tr_btn_back;
+
+                    save_settings(m, a, i, l, an, ts, v, p, sm) => { root.save_settings(m, a, i, l, an, ts, v, p, sm); }
+                    request_install_driver => { root.request_install_driver(); }
+                    reset_to_defaults => { root.reset_to_defaults(); }
+                    open_config_folder => { root.open_config_folder(); }
+                    open_url(u) => { root.open_url(u); }
+                    close_settings => { root.close_settings(); }
                 }
             }
         }
