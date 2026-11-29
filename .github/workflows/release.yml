@@ -47,12 +47,18 @@ jobs:
           if [ -z "$VERSION" ] || [ "$VERSION" = "main" ]; then
             VERSION=$(grep -m1 '^version = ' Cargo.toml | cut -d '"' -f 2)
           fi
+          BUILD_DATE="$(date -u +%Y-%m-%d)"
 
           mkdir -p AppDir/usr/bin
           mkdir -p AppDir/usr/lib
           mkdir -p AppDir/usr/lib/udev/rules.d
           mkdir -p AppDir/usr/share/applications
-          mkdir -p AppDir/usr/share/icons/hicolor/256x256/apps
+          mkdir -p AppDir/usr/share/metainfo
+          mkdir -p AppDir/usr/share/appdata
+          for sz in 16 32 48 64 128 256; do
+            mkdir -p "AppDir/usr/share/icons/hicolor/${sz}x${sz}/apps"
+            cp "assets/icons/logo_${sz}.png" "AppDir/usr/share/icons/hicolor/${sz}x${sz}/apps/rustcooling.png" 2>/dev/null || true
+          done
 
           cp target/release/RustCooling AppDir/usr/bin/RustCooling
           chmod 755 AppDir/usr/bin/RustCooling
@@ -61,9 +67,12 @@ jobs:
           cp -P /usr/lib/x86_64-linux-gnu/libayatana-indicator3.so* AppDir/usr/lib/ 2>/dev/null || true
           cp -P /usr/lib/x86_64-linux-gnu/libappindicator3.so* AppDir/usr/lib/ 2>/dev/null || true
           cp packaging/linux/99-idcooling.rules AppDir/usr/lib/udev/rules.d/
-          cp packaging/linux/rustcooling.desktop AppDir/usr/share/applications/
-          cp packaging/linux/rustcooling.desktop AppDir/rustcooling.desktop
-          cp assets/icons/logo_256.png AppDir/usr/share/icons/hicolor/256x256/apps/rustcooling.png
+          cp packaging/linux/rustcooling.desktop AppDir/usr/share/applications/rustcooling.desktop
+          echo "X-AppImage-Version=${VERSION}" >> AppDir/usr/share/applications/rustcooling.desktop
+          cp AppDir/usr/share/applications/rustcooling.desktop AppDir/rustcooling.desktop
+          sed -e "s/@VERSION@/${VERSION}/g" -e "s/@DATE@/${BUILD_DATE}/g" packaging/linux/rustcooling.metainfo.xml > AppDir/usr/share/metainfo/io.github.qyzom.RustCooling.metainfo.xml
+          cp AppDir/usr/share/metainfo/io.github.qyzom.RustCooling.metainfo.xml AppDir/usr/share/metainfo/rustcooling.metainfo.xml
+          cp AppDir/usr/share/metainfo/io.github.qyzom.RustCooling.metainfo.xml AppDir/usr/share/appdata/rustcooling.appdata.xml
           cp assets/icons/logo_256.png AppDir/rustcooling.png
           cp assets/icons/logo_256.png AppDir/.DirIcon
 
@@ -73,6 +82,7 @@ jobs:
           HERE=${SELF%/*}
           export PATH="${HERE}/usr/bin:${PATH}"
           export LD_LIBRARY_PATH="${HERE}/usr/lib:${LD_LIBRARY_PATH}"
+          export XDG_DATA_DIRS="${HERE}/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
           exec "${HERE}/usr/bin/RustCooling" "$@"
           EOF
           chmod 755 AppDir/AppRun
@@ -89,17 +99,23 @@ jobs:
           if [ -z "$VERSION" ] || [ "$VERSION" = "main" ]; then
             VERSION=$(grep -m1 '^version = ' Cargo.toml | cut -d '"' -f 2)
           fi
+          BUILD_DATE="$(date -u +%Y-%m-%d)"
 
           mkdir -p AppDirTui/usr/bin
           mkdir -p AppDirTui/usr/lib/udev/rules.d
           mkdir -p AppDirTui/usr/share/applications
+          mkdir -p AppDirTui/usr/share/metainfo
+          mkdir -p AppDirTui/usr/share/appdata
           mkdir -p AppDirTui/usr/share/icons/hicolor/256x256/apps
 
           cp target/release/rustcooling-cli AppDirTui/usr/bin/rustcooling-cli
           chmod 755 AppDirTui/usr/bin/rustcooling-cli
           cp packaging/linux/99-idcooling.rules AppDirTui/usr/lib/udev/rules.d/
-          cp packaging/linux/rustcooling-tui.desktop AppDirTui/usr/share/applications/
-          cp packaging/linux/rustcooling-tui.desktop AppDirTui/rustcooling-tui.desktop
+          cp packaging/linux/rustcooling-tui.desktop AppDirTui/usr/share/applications/rustcooling-tui.desktop
+          echo "X-AppImage-Version=${VERSION}" >> AppDirTui/usr/share/applications/rustcooling-tui.desktop
+          cp AppDirTui/usr/share/applications/rustcooling-tui.desktop AppDirTui/rustcooling-tui.desktop
+          sed -e "s/@VERSION@/${VERSION}/g" -e "s/@DATE@/${BUILD_DATE}/g" packaging/linux/rustcooling.metainfo.xml > AppDirTui/usr/share/metainfo/io.github.qyzom.RustCooling.metainfo.xml
+          cp AppDirTui/usr/share/metainfo/io.github.qyzom.RustCooling.metainfo.xml AppDirTui/usr/share/appdata/rustcooling.appdata.xml
           cp assets/icons/logo_256.png AppDirTui/usr/share/icons/hicolor/256x256/apps/rustcooling.png
           cp assets/icons/logo_256.png AppDirTui/rustcooling.png
           cp assets/icons/logo_256.png AppDirTui/.DirIcon

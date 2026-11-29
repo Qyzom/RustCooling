@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.qyzom.RustCooling</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <name>RustCooling</name>
+  <summary>Lightweight LCD Display controller for ID-COOLING FX series coolers</summary>
+  <description>
+    <p>
+      RustCooling is a fast, native cross-platform driver, GUI, and TUI controller for ID-COOLING FX and FROZN Temp Display AIO liquid coolers written in pure Rust.
+    </p>
+  </description>
+  <launchable type="desktop-id">rustcooling.desktop</launchable>
+  <provides>
+    <binary>RustCooling</binary>
+  </provides>
+  <categories>
+    <category>Utility</category>
+    <category>System</category>
+  </categories>
+  <releases>
+    <release version="@VERSION@" date="@DATE@">
+      <description>
+        <p>RustCooling v@VERSION@ release.</p>
+      </description>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1" />
+</component>
