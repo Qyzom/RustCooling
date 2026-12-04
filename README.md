@@ -1,151 +1,109 @@
 <div align="center">
 
-<img src="logo.png" alt="RustCooling Logo" width="96" />
+<img src="assets/icons/logo_256.png" alt="RustCooling Logo" width="96" />
 
 # RustCooling
 
-**Ultra-lightweight LCD display driver & controller for ID-COOLING FX & FROZN Temp Display coolers.**  
-*Native Linux & Windows • Modern GUI • Interactive TUI • Silent Daemon • USB `1a86:e317`*
-
+[![Version](https://img.shields.io/badge/Version-v1.0.2-blue.svg)](https://github.com/Qyzom/RustCooling/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2021_Edition-orange.svg)](https://www.rust-lang.org/)
 [![Slint](https://img.shields.io/badge/UI-Slint-blueviolet.svg)](https://slint.dev/)
-[![Ratatui](https://img.shields.io/badge/TUI-Ratatui-red.svg)](https://ratatui.rs/)
-[![Release](https://img.shields.io/github/v/release/Qyzom/RustCooling?color=teal)](https://github.com/Qyzom/RustCooling/releases/latest)
+
+Ultra-lightweight LCD display driver & controller for **ID-COOLING FX & FROZN** Temp Display coolers (`VID: 0x1A86, PID: 0xE317`).
 
 <br/>
 
 <img src="images/1.png" alt="RustCooling Main Screen" width="280"/>
 
-<br/><br/>
-
-<img src="images/2.png" width="220"/>
-<img src="images/3.png" width="220"/>
-<img src="images/4.png" width="220"/>
-
 </div>
 
 ---
 
-### Overview
+## Overview
 
-**RustCooling** is a fast, lightweight, and native alternative to the bloated vendor utility for **ID-COOLING FX Series** (FX240, FX280, FX360) and **FROZN / Temp Display** liquid coolers (USB `1a86:e317`, product string `IDCOOL-C`), as well as OEM rebrands (such as Aftershock PC prebuilts).
-
-It communicates directly with the pump cap's USB HID microcontroller to stream CPU temperature and usage without running background Chromium, Electron, or heavy runtimes. Compatible alongside `liquidctl` and `CoolerControl` setups.
+**RustCooling** is a cross-platform (Linux & Windows) native Rust replacement for the vendor's Electron/WPF utility. It provides a Slint GUI (`RustCooling`), an interactive Ratatui TUI and headless daemon (`rustcooling-cli`), and system tray integration with minimal memory footprint (~2–4 MB RSS in daemon mode).
 
 ---
 
-### Key Highlights
+## Features
 
-- **Two Dedicated Editions:**
-  - **GUI Edition (`RustCooling`):** Compact Slint interface with system tray minimization and udev wizard.
-  - **CLI / TUI Edition (`rustcooling-cli`):** Standalone terminal dashboard with live graphs and a silent headless daemon.
-- **Measured Resource Usage (Real Hardware):**
-  - **Headless Daemon (`rustcooling-cli --daemon`):** **4.2 MB RSS** (measured on live hardware during continuous USB HID streaming).
-  - **Interactive TUI Dashboard (`rustcooling-cli --tui`):** **~5 MB RSS**.
-  - **GUI on Windows:** **~12–14 MB RSS**.
-  - **GUI on Linux (Mesa / Tray):** **~20–25 MB RSS**.
-- **Smooth Display:** Configurable exponential moving average (EMA) and deadband hysteresis filter to eliminate 7-segment digit flicker.
-- **Native Linux Telemetry:** Scans `/sys/class/hwmon` and `/proc/stat` with cached sensor paths (no Wine or kernel drivers required).
-- **Direct Windows Telemetry:** High-precision MSR readings via an embedded ring-0 telemetry driver (with safe ACPI fallback).
-- **Status Bar Integration:** Quick one-shot query (`rustcooling-cli --status`) for Waybar, Polybar, or shell scripts.
-- **Multi-Language:** English, Russian, Simplified Chinese, German, and French.
+- **Real-Time HID LCD Telemetry:** Streams CPU temperature (`°C`), CPU load (`%`), and idle/bar animations over USB HID (`0x1A86:0xE317`).
+- **Three Modes in Two Binaries:**
+  - `RustCooling`: Slint desktop GUI + `tray-icon` / `ksni` system tray.
+  - `rustcooling-cli --tui`: Interactive terminal UI (`ratatui`).
+  - `rustcooling-cli --daemon` / `RustCooling --daemon`: Headless background service (~2–4 MB RSS).
+- **Hardware Telemetry Backends:** Linux `hwmon`/`sysfs` + `sysinfo`; Windows `LibreHardwareMonitor` Ring-0 driver with `sysinfo` fallback.
+- **5-Language Localization (`i18n`):** English, Russian, German, French, and Chinese.
+- **Temperature Smoothing & Custom VID/PID:** Configurable hysteresis, polling interval (`100–3000 ms`), and custom USB VID/PID.
 
 ---
 
-### Comparison
+## Installation
 
-| Feature | Official Vendor Utility | RustCooling (CLI / Daemon) | RustCooling (GUI) |
-| :--- | :---: | :---: | :---: |
-| **Tech Stack** | Electron / Node.js + C++ | **Pure Rust (Ratatui / Daemon)** | **Pure Rust (Slint)** |
-| **Headless Daemon RAM** | ❌ None | **4.2 MB RSS** *(live measured)* | — |
-| **TUI Dashboard RAM** | ❌ None | **~5 MB RSS** | — |
-| **GUI in Tray (Windows)** | ~200 – 350 MB | — | **~12 – 14 MB RSS** |
-| **GUI in Tray (Linux)** | ❌ None | — | **~20 – 25 MB RSS** *(Mesa)* |
-| **Hysteresis / Smoothing** | ❌ None (jittery) | **✔ Configurable (0–5°C)** | **✔ Configurable (0–5°C)** |
-| **Linux Support** | ❌ None | **✔ Native (`hwmon`, `sysfs`)** | **✔ Native (`hwmon`, `sysfs`)** |
-| **Startup Overhead** | 3 – 5 sec | **< 15 ms** | **< 30 ms** |
-| **Idle CPU Usage** | ~1 – 3% | **0.0%** | **0.0%** |
+### Prebuilt Releases
 
-> [!TIP]
-> **Linux Tip:** If you want zero background overhead for 24/7 cooling display operation without loading OpenGL/GPU driver libraries into memory, run **`rustcooling-cli --daemon`** (or enable the user systemd service). It consumes only **4.2 MB RAM**.
+Download AppImage, `.deb`, `.rpm`, or Windows `.exe` from [**Releases**](https://github.com/Qyzom/RustCooling/releases/latest).
 
----
-
-### Usage
-
-RustCooling provides two dedicated binaries tailored for different environments:
-
-#### 1. GUI Edition (`RustCooling`)
-
-```bash
-# Launch graphical interface:
-RustCooling
-
-# Launch directly minimized to system tray:
-RustCooling --minimized
+On Linux, install the udev rules (`packaging/linux/99-idcooling.rules`) if not using `.deb`/`.rpm`:
+```udev
+SUBSYSTEM=="usb", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="e317", MODE="0666"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="e317", MODE="0666"
 ```
-
-#### 2. CLI & TUI Edition (`rustcooling-cli`)
-
-```bash
-# Launch interactive terminal UI (TUI dashboard):
-rustcooling-cli            # or: rustcooling-cli --tui / -t
-
-# Run as background headless daemon (~4 MB RAM):
-rustcooling-cli --daemon   # or: rustcooling-cli -d
-
-# One-shot status query (for Waybar, Polybar, or shell scripts):
-rustcooling-cli --status   # or: rustcooling-cli -s
-
-# Stop running daemon and power off pump display:
-rustcooling-cli --stop
-```
-
----
-
-### Installation & Downloads
-
-Pre-built binaries for each release are available on the [**Releases**](https://github.com/Qyzom/RustCooling/releases/latest) page:
-
-| Platform | GUI Edition | TUI / CLI Edition |
-| :--- | :--- | :--- |
-| **Linux (AppImage)** | `RustCooling-GUI-1.0.1.AppImage` | `RustCooling-TUI-1.0.1.AppImage` |
-| **Ubuntu / Debian** | `RustCooling-GUI-1.0.1.deb` | `RustCooling-TUI-1.0.1.deb` |
-| **Fedora / RHEL** | `RustCooling-GUI-1.0.1.rpm` | `RustCooling-TUI-1.0.1.rpm` |
-| **Arch Linux** | `PKGBUILD` in `packaging/arch` | `PKGBUILD` in `packaging/arch` |
-| **Windows 10 / 11** | `RustCooling-1.0.1.exe` | — |
-
-#### Linux USB Permissions (udev)
-
-To access the USB display without root permissions, install the udev rule:
-
-```bash
-echo 'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="e317", MODE="0666", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/99-idcooling.rules
-sudo udevadm control --reload-rules && sudo udevadm trigger
-```
-
-*(Pre-packaged `.deb`, `.rpm`, and Arch packages install and activate this rule automatically).*
-
----
 
 ### Building from Source
 
-Requires a Rust 1.75+ toolchain:
-
 ```bash
-git clone https://github.com/Qyzom/RustCooling.git
-cd RustCooling
-cargo build --release
+cargo build --release --locked
 ```
-
-Output binaries in `target/release/`:
-- GUI Edition: `RustCooling` (Windows: `RustCooling.exe`)
-- CLI / TUI Edition: `rustcooling-cli`
 
 ---
 
-### License
+## Usage
 
-Distributed under the [MIT License](LICENSE).  
-Embedded font and driver licenses are documented in [`assets/`](assets/).
+```bash
+# Launch GUI
+./target/release/RustCooling
+
+# Launch interactive TUI
+./target/release/rustcooling-cli --tui
+
+# Run headless daemon
+./target/release/rustcooling-cli --daemon
+```
+
+---
+
+## Project Structure
+
+```text
+RustCooling/
+├── .github/workflows/release.yml      # Multi-platform CI & release pipeline
+├── assets/                            # Fonts, icons, desktop assets
+├── i18n/                              # 5-language JSON bundles (en, ru, de, fr, zh)
+├── packaging/                         # Arch, AUR, DEB, RPM, systemd & udev rules
+├── src/
+│   ├── app/                           # Shared daemon & CLI orchestration
+│   ├── config/                        # TOML/JSON config & smoothing
+│   ├── gui/                           # Slint GUI & tray callbacks
+│   ├── hid/                           # hidapi device transport
+│   ├── i18n/                          # Localization loader
+│   ├── platform/                      # Linux udev & Windows elevation helpers
+│   ├── protocol/                      # USB HID packet encoder
+│   ├── service/                       # Autostart & single-instance lock
+│   ├── telemetry/                     # Linux hwmon & Windows Ring-0/sysinfo
+│   ├── tui/                           # Ratatui terminal UI
+│   ├── cli_main.rs                    # rustcooling-cli entry point
+│   └── main.rs                        # RustCooling GUI entry point
+├── ui/                                # Slint UI components & views
+├── CHANGELOG.md
+├── RELEASE_NOTES.md
+├── AGENTS.md
+├── README.md
+└── LICENSE
+```
+
+---
+
+## License
+
+MIT License — see [LICENSE](LICENSE) for details.

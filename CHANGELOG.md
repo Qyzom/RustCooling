@@ -6,6 +6,19 @@
 
 ---
 
+## [1.0.2] — 2026-12-04
+
+### Bug Fixes
+- Preserve `AutostartMode::Daemon` when saving settings in the GUI.
+- Check `platform::is_hardware_access_granted` on Linux during "Reset to Defaults".
+- Localize `"Continue (Sensors fallback)"` across all 5 `i18n/*.json` bundles.
+- Fix `packaging/linux/rustcooling.service` (`ExecStart=/usr/bin/rustcooling --daemon`), `.deb` runtime dependencies (`libgtk-3-0`, `libayatana-appindicator3-1`), AUR `PKGBUILD` source build, and `uninstall.sh` (`rustcooling-tui.desktop`).
+- Use `OsStrExt::encode_wide()` in `src/telemetry/driver.rs`, handle poisoned `RwLock` in `src/i18n/mod.rs`, and remove unused Windows imports in `src/service/single_instance.rs`.
+
+### Documentation & Cleanup
+- Remove no-op `drag_move` / `drag_end` Slint callbacks and redundant `load_percent` assignment.
+- Standardize `README.md`, `AGENTS.md`, `RELEASE_NOTES.md`, and `.github/workflows/release.yml` release title (`RustCooling v1.0.2`).
+
 ## [1.0.1] — 2026-11-29
 
 ### Изменено
