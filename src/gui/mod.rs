@@ -420,7 +420,10 @@ fn register_callbacks(
         #[cfg(windows)]
         let driver_installed = crate::telemetry::driver::is_driver_accessible();
         #[cfg(not(windows))]
-        let driver_installed = true;
+        let driver_installed = crate::platform::is_hardware_access_granted(
+            default_cfg.custom_vid,
+            default_cfg.custom_pid,
+        );
 
         if let Some(w) = win_for_reset.upgrade() {
             sync_ui_from_config(&w, &default_cfg, false, driver_installed);
@@ -459,7 +462,11 @@ fn register_callbacks(
                 cfg.display_mode = parsed_mode;
                 cfg.auto_start = actual_autostart;
                 cfg.autostart_mode = if actual_autostart {
-                    AutostartMode::Gui
+                    if cfg.autostart_mode == AutostartMode::Daemon {
+                        AutostartMode::Daemon
+                    } else {
+                        AutostartMode::Gui
+                    }
                 } else {
                     AutostartMode::None
                 };
@@ -556,6 +563,4 @@ fn register_callbacks(
             info!("Window drag initiated: {:?}", res);
         }
     });
-    main_window.on_drag_move(|| {});
-    main_window.on_drag_end(|| {});
 }
