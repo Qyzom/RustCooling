@@ -61,4 +61,5 @@ pub fn apply_translations(w: &MainWindow) {
         w.set_tr_driver_btn_install(t.udev_btn_install.as_str().into());
     }
     w.set_tr_activation_continue_btn(t.activation_continue_btn.as_str().into());
+    w.set_tr_activation_continue_fallback(t.activation_continue_fallback.as_str().into());
 }

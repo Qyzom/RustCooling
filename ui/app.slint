@@ -57,7 +57,7 @@ export component MainWindow inherits Window {
     in property <string> tr_setting_debug: "Hardware & USB VID / PID";
     in property <string> tr_setting_reset_defaults: "Reset to Defaults";
     in property <string> tr_open_config_folder: "Program Files";
-    in property <string> tr_about_title: "RustCooling v1.0.1";
+    in property <string> tr_about_title: "RustCooling v1.0.2";
     in property <string> tr_about_desc: "GitHub: Qyzom/RustCooling";
 
     // Activation View State & Strings
@@ -71,6 +71,7 @@ export component MainWindow inherits Window {
     in property <string> tr_activation_driver_btn: "";
     in property <string> tr_activation_driver_installed: "";
     in property <string> tr_activation_continue_btn: "Continue";
+    in property <string> tr_activation_continue_fallback: "Continue (Sensors fallback)";
     in property <string> tr_setting_driver_title: "Sensor Driver (Ring 0)";
     in property <string> tr_driver_status_active: "Active";
     in property <string> tr_driver_status_missing: "Inactive";
@@ -95,8 +96,6 @@ export component MainWindow inherits Window {
     callback open_config_folder();
     callback close_window();
     callback drag_start();
-    callback drag_move();
-    callback drag_end();
     callback open_settings();
     callback close_settings();
     callback open_url(string);
@@ -152,10 +151,6 @@ export component MainWindow inherits Window {
                     pointer-event(event) => {
                         if event.kind == PointerEventKind.down {
                             root.drag_start();
-                        } else if event.kind == PointerEventKind.move {
-                            root.drag_move();
-                        } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
-                            root.drag_end();
                         }
                     }
                 }
@@ -222,6 +217,7 @@ export component MainWindow inherits Window {
                     tr_activation_driver_btn: root.tr_activation_driver_btn;
                     tr_activation_driver_installed: root.tr_activation_driver_installed;
                     tr_activation_continue_btn: root.tr_activation_continue_btn;
+                    tr_activation_continue_fallback: root.tr_activation_continue_fallback;
 
                     change_language(lang) => { root.change_language(lang); }
                     request_install_driver => { root.request_install_driver(); }
