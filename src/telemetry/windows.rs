@@ -99,8 +99,6 @@ impl TelemetryProvider for WindowsTelemetry {
             }
         }
 
-        self.metrics.load_percent = Some(load);
-
         let chosen_temp = select_temperature(
             self.temp_source,
             package_temp,
