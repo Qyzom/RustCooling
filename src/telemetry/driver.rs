@@ -227,8 +227,9 @@ pub fn stop_service() -> Result<(), String> {
 
 /// Requests UAC elevation to install the driver via a hidden helper call
 pub fn request_elevation_install() -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let exe_wide: Vec<u16> = exe.to_str().unwrap().encode_utf16().chain(Some(0)).collect();
+    let exe_wide: Vec<u16> = exe.as_os_str().encode_wide().chain(Some(0)).collect();
     let verb_wide: Vec<u16> = "runas".encode_utf16().chain(Some(0)).collect();
     let params_wide: Vec<u16> = "--install-driver".encode_utf16().chain(Some(0)).collect();
 

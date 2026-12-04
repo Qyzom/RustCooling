@@ -32,7 +32,7 @@ impl SingleInstanceLock {
         {
             use std::os::windows::io::AsRawHandle;
             use windows_sys::Win32::Foundation::HANDLE;
-            use windows_sys::Win32::Storage::FileSystem::{LockFile, LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY};
+            use windows_sys::Win32::Storage::FileSystem::LockFile;
             let handle = file.as_raw_handle() as HANDLE;
             let ret = unsafe {
                 LockFile(handle, 0, 0, 1, 0)
