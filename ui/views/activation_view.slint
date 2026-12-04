@@ -11,6 +11,7 @@ export component ActivationView inherits VerticalLayout {
     in property <string> tr_activation_driver_btn;
     in property <string> tr_activation_driver_installed;
     in property <string> tr_activation_continue_btn;
+    in property <string> tr_activation_continue_fallback;
 
     callback change_language(string);
     callback request_install_driver();
@@ -160,7 +161,7 @@ export component ActivationView inherits VerticalLayout {
 
     AppButton {
         height: 36px;
-        text: root.is_driver_installed ? root.tr_activation_continue_btn : (root.tr_activation_continue_btn + " (Sensors fallback)");
+        text: root.is_driver_installed ? root.tr_activation_continue_btn : root.tr_activation_continue_fallback;
         enabled: true;
         bg: root.is_driver_installed ? #7bd0c1 : #181a24;
         hover_bg: root.is_driver_installed ? #90dcd0 : #2e3346;

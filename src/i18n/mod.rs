@@ -54,6 +54,7 @@ pub struct Translation {
     pub activation_driver_btn: String,
     pub activation_driver_installed: String,
     pub activation_continue_btn: String,
+    pub activation_continue_fallback: String,
     pub setting_driver_title: String,
     pub driver_status_active: String,
     pub driver_status_missing: String,
@@ -94,13 +95,13 @@ pub struct I18n;
 impl I18n {
     #[allow(dead_code)]
     pub fn init(lang: &str) {
-        let mut l = CURRENT_LANG.write().unwrap();
+        let mut l = CURRENT_LANG.write().unwrap_or_else(|e| e.into_inner());
         *l = lang.to_lowercase();
         Self::load_current(&l);
     }
 
     pub fn set_language(lang: &str) {
-        let mut l = CURRENT_LANG.write().unwrap();
+        let mut l = CURRENT_LANG.write().unwrap_or_else(|e| e.into_inner());
         *l = lang.to_lowercase();
         Self::load_current(&l);
     }
@@ -116,7 +117,7 @@ impl I18n {
 
     fn load_current(lang: &str) {
         let t = Self::parse_embedded(lang);
-        let mut guard = CURRENT_TRANSLATION.write().unwrap();
+        let mut guard = CURRENT_TRANSLATION.write().unwrap_or_else(|e| e.into_inner());
         *guard = Some(t);
     }
 
