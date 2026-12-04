@@ -4,7 +4,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-VERSION="${1:-1.0.1}"
+VERSION="${1:-1.0.2}"
 VERSION="${VERSION#v}"
 OUTPUT_DIR="${2:-$REPO_ROOT}"
 
@@ -34,7 +34,7 @@ Section: utils
 Priority: optional
 Architecture: amd64
 Maintainer: Qyzom <t0lotsmail@gmail.com>
-Depends: libc6, libudev1, libfontconfig1, libgl1, libxkbcommon0
+Depends: libc6, libudev1, libfontconfig1, libgl1, libxkbcommon0, libgtk-3-0, libayatana-appindicator3-1
 Provides: rustcooling
 Conflicts: rustcooling-tui
 Description: Ultra-lightweight LCD Display controller for ID-COOLING FX series liquid coolers (GUI)

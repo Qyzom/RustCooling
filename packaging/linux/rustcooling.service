@@ -5,7 +5,7 @@ After=default.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/rustcooling --daemon
+ExecStart=/usr/bin/rustcooling --daemon
 Restart=on-failure
 RestartSec=3
 
