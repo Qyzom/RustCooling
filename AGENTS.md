@@ -145,3 +145,34 @@ The ID-COOLING FX pump cap houses a microcontroller driving a **2-digit 7-segmen
   ```
 - **Version Sync:** `i18n::tests::test_all_translations_load_properly` asserts that `about_title` in every `i18n/*.json` matches `format!("RustCooling v{}", env!("CARGO_PKG_VERSION"))`. Always update `Cargo.toml`, `i18n/*.json`, `ui/app.slint`, and `packaging/*` together.
 - **Release Pipeline:** Pushing a git tag `vX.Y.Z` triggers `.github/workflows/release.yml`, producing Windows `.exe`, Linux GUI/TUI `.AppImage`, `.deb`, and `.rpm` artifacts.
+
+
+---
+
+## Documentation & Release Standards
+
+### `README.md` Structure
+All updates to `README.md` must preserve the unified section order:
+1. Title, badges (`Version`, `License`, `Rust`, `Slint`), and one-line summary
+2. `## Overview`
+3. `## Features`
+4. `## Installation` (Prebuilt Releases + Building from Source)
+5. `## Usage`
+6. `## Project Structure`
+7. `## License`
+
+Every documented feature, udev rule, RAM figure, and file path must match the actual codebase.
+
+### Version Sync Checklist
+When bumping version `X.Y.Z`, update all of the following atomically:
+- `Cargo.toml` (`version = "X.Y.Z"`) and `Cargo.lock`
+- `i18n/{de,en,fr,ru,zh}.json` (`about_title`)
+- `ui/app.slint` (`tr_about_title`)
+- `packaging/arch/PKGBUILD`, `packaging/aur/PKGBUILD`, `packaging/deb/build_deb.sh`, `packaging/rpm/build_rpm.sh`
+- `README.md`, `CHANGELOG.md`, `RELEASE_NOTES.md`
+
+### Release Format & Workflow
+- **Tag:** `vX.Y.Z`
+- **Release Title:** `RustCooling vX.Y.Z`
+- **Release Notes File:** `RELEASE_NOTES.md` (with `Highlights`, `Bug Fixes`, `Documentation & Cleanup`, `Full Changelog`).
+- **Verification before release:** `cargo clippy --all-targets -- -D warnings && cargo test`.
