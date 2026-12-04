@@ -172,13 +172,13 @@ jobs:
             if [ -f RELEASE_NOTES.md ]; then
               gh release create "$TAG_NAME" \
                 "${ASSETS[@]}" \
-                --title "RustCooling ${VERSION}" \
+                --title "RustCooling v${VERSION}" \
                 --notes-file RELEASE_NOTES.md \
                 --draft=false
             else
               gh release create "$TAG_NAME" \
                 "${ASSETS[@]}" \
-                --title "RustCooling ${VERSION}" \
+                --title "RustCooling v${VERSION}" \
                 --generate-notes \
                 --draft=false
             fi
