@@ -111,6 +111,13 @@ pub fn run_gui(
             let vis = Arc::clone(&vis);
             let keep_exit = Arc::clone(&keep_exit);
 
+            if action == tray::TrayAction::Exit {
+                std::thread::spawn(|| {
+                    std::thread::sleep(std::time::Duration::from_millis(350));
+                    std::process::exit(0);
+                });
+            }
+
             let _ = slint::invoke_from_event_loop(move || match action {
                 tray::TrayAction::Show => {
                     info!("Tray event: Show requested");
@@ -533,25 +540,17 @@ fn register_callbacks(
         }
     });
 
-    // Window manager close request (Super+Q, Alt+F4, xdg_toplevel close)
-    let win_for_req = main_window.as_weak();
-    let vis_for_req = Arc::clone(is_window_visible);
-    let tray_for_req = Rc::clone(tray_ref);
+    // Window manager close request (Super+Q, Alt+F4, Dock Quit) -> always quit cleanly
     let keep_for_req = Arc::clone(keep_daemon_on_exit);
     main_window.window().on_close_requested(move || {
-        if tray_for_req.borrow().is_some() {
-            info!("WM close requested -> hiding window to system tray");
-            if let Some(w) = win_for_req.upgrade() {
-                hide_window_to_tray(&w);
-                vis_for_req.store(false, Ordering::SeqCst);
-            }
-            slint::CloseRequestResponse::HideWindow
-        } else {
-            info!("WM close requested (no tray) -> exiting GUI and switching to background daemon");
-            keep_for_req.store(true, Ordering::SeqCst);
-            let _ = slint::quit_event_loop();
-            slint::CloseRequestResponse::HideWindow
-        }
+        info!("WM/Dock Quit requested -> exiting RustCooling");
+        keep_for_req.store(false, Ordering::SeqCst);
+        let _ = slint::quit_event_loop();
+        std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_millis(350));
+            std::process::exit(0);
+        });
+        slint::CloseRequestResponse::HideWindow
     });
 
     // Native window dragging
