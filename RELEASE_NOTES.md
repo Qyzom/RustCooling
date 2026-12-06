@@ -2,9 +2,10 @@
 
 ### Highlights
 - Standardized documentation, `AGENTS.md` release rules, and `CHANGELOG.md`.
-- Fixed Linux packaging (`rustcooling.service`, `.deb` runtime dependencies, AUR `PKGBUILD`, `uninstall.sh`).
+- Fixed Linux packaging (`rustcooling.service`, `.deb` runtime dependencies, AUR `PKGBUILD` & `.SRCINFO`, `uninstall.sh`).
 
 ### Bug Fixes
+- Allow Dock/WM Quit requests to close cleanly and ensure tray `Exit` terminates the process reliably on Wayland.
 - Preserve `AutostartMode::Daemon` when saving settings in the GUI instead of overwriting it with `Gui`.
 - Check actual udev hardware access on Linux during "Reset to Defaults" in the GUI.
 - Localize the `"Continue (Sensors fallback)"` button in all 5 `i18n/*.json` bundles.
