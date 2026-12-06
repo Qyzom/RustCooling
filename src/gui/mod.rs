@@ -20,6 +20,27 @@ use window::{
     center_window_on_screen, hide_window_to_tray, show_and_focus_window, sync_ui_from_config,
 };
 
+thread_local! {
+    static MAIN_WIN: RefCell<Option<MainWindow>> = const { RefCell::new(None) };
+    static MAIN_WIN_FACTORY: RefCell<Option<Box<dyn Fn() -> Option<MainWindow>>>> = const { RefCell::new(None) };
+}
+
+fn ensure_main_window() -> Option<slint::Weak<MainWindow>> {
+    MAIN_WIN.with(|cell| {
+        if let Some(w) = cell.borrow().as_ref() {
+            return Some(w.as_weak());
+        }
+        let created = MAIN_WIN_FACTORY.with(|f| f.borrow().as_ref().and_then(|func| func()));
+        if let Some(w) = created {
+            let weak = w.as_weak();
+            *cell.borrow_mut() = Some(w);
+            Some(weak)
+        } else {
+            None
+        }
+    })
+}
+
 fn parse_hex_u16(s: &str) -> Option<u16> {
     let s = s.trim();
     let s = s
@@ -62,7 +83,7 @@ pub fn run_gui(
     {
         std::env::set_var("SLINT_BACKEND", "winit");
         let mut backend_builder = i_slint_backend_winit::Backend::builder();
-        backend_builder = backend_builder.with_window_attributes_hook(|attrs| {
+        backend_builder = backend_builder.with_window_attributes_hook(move |attrs| {
             #[cfg(target_os = "linux")]
             {
                 use i_slint_backend_winit::winit::platform::wayland::WindowAttributesExtWayland;
@@ -70,6 +91,7 @@ pub fn run_gui(
                 let attrs =
                     WindowAttributesExtWayland::with_name(attrs, "rustcooling", "rustcooling");
                 WindowAttributesExtX11::with_name(attrs, "rustcooling", "rustcooling")
+                    .with_visible(!start_minimized)
             }
             #[cfg(not(target_os = "linux"))]
             {
@@ -82,32 +104,19 @@ pub fn run_gui(
         let _ = slint::set_xdg_app_id("rustcooling");
     }
 
-    let main_window = match MainWindow::new() {
-        Ok(w) => {
-            info!("MainWindow created successfully.");
-            w
-        }
-        Err(e) => {
-            warn!("FAILED to create MainWindow: {:?}", e);
-            return Err(e.into());
-        }
-    };
     let state = monitor.get_state();
 
     let initial_visible = !start_minimized;
     let is_window_visible = Arc::new(AtomicBool::new(initial_visible));
     let keep_daemon_on_exit = Arc::new(AtomicBool::new(false));
 
-    let win_handle_for_tray = main_window.as_weak();
     let vis_for_tray = Arc::clone(&is_window_visible);
     let keep_for_tray_exit = Arc::clone(&keep_daemon_on_exit);
 
     let on_tray_action: Arc<dyn Fn(tray::TrayAction) + Send + Sync> = {
-        let win_handle = win_handle_for_tray.clone();
         let vis = Arc::clone(&vis_for_tray);
         let keep_exit = Arc::clone(&keep_for_tray_exit);
         Arc::new(move |action: tray::TrayAction| {
-            let win_weak = win_handle.clone();
             let vis = Arc::clone(&vis);
             let keep_exit = Arc::clone(&keep_exit);
 
@@ -121,14 +130,14 @@ pub fn run_gui(
             let _ = slint::invoke_from_event_loop(move || match action {
                 tray::TrayAction::Show => {
                     info!("Tray event: Show requested");
-                    if let Some(w) = win_weak.upgrade() {
+                    if let Some(w) = ensure_main_window().and_then(|wk| wk.upgrade()) {
                         show_and_focus_window(&w);
                         vis.store(true, Ordering::SeqCst);
                     }
                 }
                 tray::TrayAction::Toggle => {
                     info!("Tray event: Toggle requested");
-                    if let Some(w) = win_weak.upgrade() {
+                    if let Some(w) = ensure_main_window().and_then(|wk| wk.upgrade()) {
                         if vis.load(Ordering::SeqCst) {
                             hide_window_to_tray(&w);
                             vis.store(false, Ordering::SeqCst);
@@ -176,33 +185,53 @@ pub fn run_gui(
     };
     let tray_ref = Rc::new(RefCell::new(tray));
 
-    // Set initial settings and translations
     {
-        let cfg = config_ref.lock().unwrap_or_else(|e| e.into_inner());
-        let actual_autostart = is_autostart_registered();
-        #[cfg(windows)]
-        let driver_installed = crate::telemetry::driver::is_driver_accessible();
-        #[cfg(not(windows))]
-        let driver_installed = platform::is_hardware_access_granted(cfg.custom_vid, cfg.custom_pid);
+        let cfg_for_win = Arc::clone(&config_ref);
+        let tray_for_win = Rc::clone(&tray_ref);
+        let vis_for_win = Arc::clone(&is_window_visible);
+        let keep_for_win = Arc::clone(&keep_daemon_on_exit);
+        MAIN_WIN_FACTORY.with(|cell| {
+            *cell.borrow_mut() = Some(Box::new(move || {
+                let w = match MainWindow::new() {
+                    Ok(w) => {
+                        info!("MainWindow created successfully.");
+                        w
+                    }
+                    Err(e) => {
+                        warn!("FAILED to create MainWindow: {:?}", e);
+                        return None;
+                    }
+                };
+                {
+                    let cfg = cfg_for_win.lock().unwrap_or_else(|e| e.into_inner());
+                    let actual_autostart = is_autostart_registered();
+                    #[cfg(windows)]
+                    let driver_installed = crate::telemetry::driver::is_driver_accessible();
+                    #[cfg(not(windows))]
+                    let driver_installed =
+                        platform::is_hardware_access_granted(cfg.custom_vid, cfg.custom_pid);
 
-        sync_ui_from_config(&main_window, &cfg, actual_autostart, driver_installed);
+                    sync_ui_from_config(&w, &cfg, actual_autostart, driver_installed);
 
-        let is_activation = !cfg.first_run_completed && !driver_installed;
-        main_window.set_is_activation_mode(is_activation);
-        main_window.set_show_driver_card(true);
+                    let is_activation = !cfg.first_run_completed && !driver_installed;
+                    w.set_is_activation_mode(is_activation);
+                    w.set_show_driver_card(true);
+                }
+                apply_translations(&w);
+                register_callbacks(
+                    &w,
+                    &cfg_for_win,
+                    &tray_for_win,
+                    &vis_for_win,
+                    &keep_for_win,
+                );
+                center_window_on_screen(&w);
+                Some(w)
+            }));
+        });
     }
-    apply_translations(&main_window);
-
-    register_callbacks(
-        &main_window,
-        &config_ref,
-        &tray_ref,
-        &is_window_visible,
-        &keep_daemon_on_exit,
-    );
 
     // Periodic UI update timer (250 ms as specified in AGENTS.md)
-    let handle_for_timer = main_window.as_weak();
     let vis_for_timer = Arc::clone(&is_window_visible);
     let last_conn = Cell::new(false);
     let last_temp = Cell::new(-1i32);
@@ -244,57 +273,61 @@ pub fn run_gui(
             }
 
             if vis_for_timer.load(Ordering::Relaxed) {
-                if let Some(w) = handle_for_timer.upgrade() {
-                    let is_conn = state.is_connected.load(Ordering::Relaxed);
-                    if last_conn.get() != is_conn {
-                        last_conn.set(is_conn);
-                        w.set_is_connected(is_conn);
-                    }
-
-                    if let Ok(m) = state.metrics.lock() {
-                        let new_temp = m.temperature.map(|t| t.round() as i32).unwrap_or(0);
-                        if last_temp.get() != new_temp {
-                            last_temp.set(new_temp);
-                            w.set_cpu_temp(new_temp);
+                MAIN_WIN.with(|cell| {
+                    if let Some(w) = cell.borrow().as_ref() {
+                        let is_conn = state.is_connected.load(Ordering::Relaxed);
+                        if last_conn.get() != is_conn {
+                            last_conn.set(is_conn);
+                            w.set_is_connected(is_conn);
                         }
 
-                        let new_load = m.load_percent.map(|l| l.round() as i32).unwrap_or(-1);
-                        if last_load.get() != new_load {
-                            last_load.set(new_load);
-                            w.set_cpu_load(new_load);
-                        }
-                    }
+                        if let Ok(m) = state.metrics.lock() {
+                            let new_temp = m.temperature.map(|t| t.round() as i32).unwrap_or(0);
+                            if last_temp.get() != new_temp {
+                                last_temp.set(new_temp);
+                                w.set_cpu_temp(new_temp);
+                            }
 
-                    if let Ok(lbl) = state.broadcast_label.lock() {
-                        if *last_label.borrow() != *lbl {
-                            *last_label.borrow_mut() = lbl.clone();
-                            w.set_broadcast_label(lbl.as_str().into());
+                            let new_load = m.load_percent.map(|l| l.round() as i32).unwrap_or(-1);
+                            if last_load.get() != new_load {
+                                last_load.set(new_load);
+                                w.set_cpu_load(new_load);
+                            }
+                        }
+
+                        if let Ok(lbl) = state.broadcast_label.lock() {
+                            if *last_label.borrow() != *lbl {
+                                *last_label.borrow_mut() = lbl.clone();
+                                w.set_broadcast_label(lbl.as_str().into());
+                            }
+                        }
+                        if let Ok(val) = state.broadcast_value.lock() {
+                            if *last_val.borrow() != *val {
+                                *last_val.borrow_mut() = val.clone();
+                                w.set_broadcast_value(val.as_str().into());
+                            }
                         }
                     }
-                    if let Ok(val) = state.broadcast_value.lock() {
-                        if *last_val.borrow() != *val {
-                            *last_val.borrow_mut() = val.clone();
-                            w.set_broadcast_value(val.as_str().into());
-                        }
-                    }
-                }
+                });
             }
         },
     );
 
-    center_window_on_screen(&main_window);
-
     if !start_minimized {
         info!("Showing main window...");
-        main_window.show()?;
-        main_window.window().request_redraw();
+        if let Some(w) = ensure_main_window().and_then(|wk| wk.upgrade()) {
+            w.show()?;
+            w.window().request_redraw();
+        }
     } else {
-        // Deferred Window Surface Initialization: do NOT call show() until user opens from tray
-        info!("Starting minimized to system tray (deferred OpenGL surface init).");
+        // Deferred Window Surface Initialization: do NOT instantiate MainWindow until user opens from tray
+        info!("Starting minimized to system tray (lazy MainWindow creation).");
     }
 
     let run_res = slint::run_event_loop_until_quit();
     info!("Event loop exited with result: {:?}", run_res);
+    MAIN_WIN.with(|cell| *cell.borrow_mut() = None);
+    MAIN_WIN_FACTORY.with(|cell| *cell.borrow_mut() = None);
 
     if keep_daemon_on_exit.load(Ordering::SeqCst) {
         info!("Handing off display to background daemon...");
