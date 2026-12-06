@@ -6,9 +6,10 @@
 
 ---
 
-## [1.0.2] — 2026-12-04
+## [1.0.2] — 2026-12-06
 
 ### Bug Fixes
+- Allow Dock/WM Quit requests to close cleanly and ensure tray `Exit` terminates the process reliably on Wayland.
 - Preserve `AutostartMode::Daemon` when saving settings in the GUI.
 - Check `platform::is_hardware_access_granted` on Linux during "Reset to Defaults".
 - Localize `"Continue (Sensors fallback)"` across all 5 `i18n/*.json` bundles.
