@@ -20,9 +20,11 @@ use window::{
     center_window_on_screen, hide_window_to_tray, show_and_focus_window, sync_ui_from_config,
 };
 
+type MainWindowFactory = Box<dyn Fn() -> Option<MainWindow>>;
+
 thread_local! {
     static MAIN_WIN: RefCell<Option<MainWindow>> = const { RefCell::new(None) };
-    static MAIN_WIN_FACTORY: RefCell<Option<Box<dyn Fn() -> Option<MainWindow>>>> = const { RefCell::new(None) };
+    static MAIN_WIN_FACTORY: RefCell<Option<MainWindowFactory>> = const { RefCell::new(None) };
 }
 
 fn ensure_main_window() -> Option<slint::Weak<MainWindow>> {

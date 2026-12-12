@@ -68,7 +68,7 @@ jobs:
           cp -P /usr/lib/x86_64-linux-gnu/libappindicator3.so* AppDir/usr/lib/ 2>/dev/null || true
           cp packaging/linux/99-idcooling.rules AppDir/usr/lib/udev/rules.d/
           cp packaging/linux/rustcooling.desktop AppDir/usr/share/applications/rustcooling.desktop
-          echo "X-AppImage-Version=${VERSION}" >> AppDir/usr/share/applications/rustcooling.desktop
+          printf '\nX-AppImage-Version=%s\n' "$VERSION" >> AppDir/usr/share/applications/rustcooling.desktop
           cp AppDir/usr/share/applications/rustcooling.desktop AppDir/rustcooling.desktop
           sed -e "s/@VERSION@/${VERSION}/g" -e "s/@DATE@/${BUILD_DATE}/g" packaging/linux/rustcooling.metainfo.xml > AppDir/usr/share/metainfo/io.github.qyzom.RustCooling.metainfo.xml
           cp AppDir/usr/share/metainfo/io.github.qyzom.RustCooling.metainfo.xml AppDir/usr/share/metainfo/rustcooling.metainfo.xml
@@ -112,7 +112,7 @@ jobs:
           chmod 755 AppDirTui/usr/bin/rustcooling-cli
           cp packaging/linux/99-idcooling.rules AppDirTui/usr/lib/udev/rules.d/
           cp packaging/linux/rustcooling-tui.desktop AppDirTui/usr/share/applications/rustcooling-tui.desktop
-          echo "X-AppImage-Version=${VERSION}" >> AppDirTui/usr/share/applications/rustcooling-tui.desktop
+          printf '\nX-AppImage-Version=%s\n' "$VERSION" >> AppDirTui/usr/share/applications/rustcooling-tui.desktop
           cp AppDirTui/usr/share/applications/rustcooling-tui.desktop AppDirTui/rustcooling-tui.desktop
           sed -e "s/@VERSION@/${VERSION}/g" -e "s/@DATE@/${BUILD_DATE}/g" packaging/linux/rustcooling.metainfo.xml > AppDirTui/usr/share/metainfo/io.github.qyzom.RustCooling.metainfo.xml
           cp AppDirTui/usr/share/metainfo/io.github.qyzom.RustCooling.metainfo.xml AppDirTui/usr/share/appdata/rustcooling.appdata.xml

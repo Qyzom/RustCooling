@@ -6,6 +6,11 @@
 
 ---
 
+## [1.0.3] — 2026-12-12
+
+### Fixed
+- Ensure AppImage desktop metadata exposes the application version.
+
 ## [1.0.2] — 2026-12-06
 
 ### Bug Fixes
