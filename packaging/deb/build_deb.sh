@@ -4,7 +4,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-VERSION="${1:-1.0.2}"
+VERSION="${1:-1.0.3}"
 VERSION="${VERSION#v}"
 OUTPUT_DIR="${2:-$REPO_ROOT}"
 

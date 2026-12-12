@@ -4,7 +4,7 @@
 
 # RustCooling
 
-[![Version](https://img.shields.io/badge/Version-v1.0.2-blue.svg)](https://github.com/Qyzom/RustCooling/releases/latest)
+[![Version](https://img.shields.io/badge/Version-v1.0.3-blue.svg)](https://github.com/Qyzom/RustCooling/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2021_Edition-orange.svg)](https://www.rust-lang.org/)
 [![Slint](https://img.shields.io/badge/UI-Slint-blueviolet.svg)](https://slint.dev/)
